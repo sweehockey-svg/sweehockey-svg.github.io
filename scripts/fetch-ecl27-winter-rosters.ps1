@@ -23,13 +23,17 @@ $teams = foreach ($team in $league.teams) {
             }
         }
     )
+    # The team list counts registration rows, not unique player profiles.
+    # A player registered as both skater and goalie can appear twice. Validate
+    # the full row count before deduplicating the exported roster by player ID.
+    $rosterEntryCount = $players.Count
     $players = @($players | Group-Object { $_.id } | ForEach-Object { $_.Group[0] })
     $captainSection = [regex]::Match($html, '(?is)<p>\s*<b>Captains:</b>.*?</p>')
     $captainIds = @([regex]::Matches($captainSection.Value, '(?i)href="https://sportsgamer\.gg/players/(\d+)"') |
         ForEach-Object { [long]$_.Groups[1].Value } | Select-Object -Unique)
     if (!$captainIds.Count -or $captainIds.Count -gt 3) { throw "Unrecognised captain list for team $id" }
-    if ($players.Count -ne $team.players.Count) {
-        throw "Roster for team $id changed during fetch or could not be read completely; retry"
+    if ($rosterEntryCount -ne $team.players.Count) {
+        throw "Roster for team $id changed during fetch or could not be read completely ($rosterEntryCount rows read, $($team.players.Count) expected); retry"
     }
     [ordered]@{
         id = $id

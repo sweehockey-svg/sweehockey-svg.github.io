@@ -19,6 +19,9 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+      - name: Test roster validation
+        shell: pwsh
+        run: ./tests/winter-roster-fetch.ps1
       - name: Fetch public teams and player IDs
         id: snapshot
         shell: pwsh
