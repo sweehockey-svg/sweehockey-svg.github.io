@@ -1749,7 +1749,7 @@
         for (let start = 0; start < names.length; start += 60) {
           identityRows.push(...await fetchDirectoryRows(names.slice(start, start + 60)));
         }
-        const teams = reconcileRegisteredBuildPlayers(model.teams, registration.snapshot.teams, identityRows);
+        const teams = reconcileRegisteredBuildPlayers(model.teams, [...registration.snapshot.teams,...(registration.snapshot.officialTeams || [])], identityRows);
         window.SEH_ECL27_CURRENT_ROSTER_V1 = {
           ...sharedBuildRoster,
           teams: sharedBuildRoster.teams.map(row => ({

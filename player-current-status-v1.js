@@ -234,8 +234,8 @@
         division: '',
         competitionKey: WINTER.competition_key,
         competitionName: WINTER.display_name,
-        phase: WINTER.phase,
-        source: 'winter-registration',
+        phase: Number(team.leagueId)>535 ? 'playing' : WINTER.phase,
+        source: Number(team.leagueId)>535 ? 'winter-tournament' : 'winter-registration',
         routeHash: window.SEH_winterTeamUrl(team)
       });
     }

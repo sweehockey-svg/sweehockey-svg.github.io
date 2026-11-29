@@ -2995,6 +2995,27 @@ function SEH_playerProfileUrl(playerKey, gamertag, fromTeam = null) {
 
 function SEH_fetchWinterRosters() {
   if (!sehWinterRosterRequest) {
+    const loadOfficial = async () => {
+      const config = window.EHOCKEY_CONFIG || window.SEH_CONFIG || {};
+      if (!config.supabaseUrl || !config.supabasePublishableKey) return [];
+      const headers = {apikey:config.supabasePublishableKey};
+      const read = async (table, select, order, extra = {}) => {
+        const rows = [];
+        for (let offset=0;;offset+=1000) {
+          const query = new URLSearchParams({select,order,sports_gamer_league_id:'in.(536,537,538,539,540,541,542,543,544)',...extra,limit:'1000',offset:String(offset)});
+          const response = await fetch(`${config.supabaseUrl.replace(/\/$/,'')}/rest/v1/${table}?${query}`,{headers,cache:'no-cache',signal:AbortSignal.timeout(10000)});
+          if (!response.ok) throw new Error(`Winter-trupper: HTTP ${response.status}`);
+          const page = await response.json();
+          rows.push(...page);
+          if (page.length<1000) return rows;
+        }
+      };
+      const [players,teams] = await Promise.all([
+        read('sportsgamer_team_player_stats','sports_gamer_league_id,official_league_name,sports_gamer_team_id,team_name_in_league,sports_gamer_player_id,display_gamertag,listed_in_roster,game_mode_id','sports_gamer_league_id,sports_gamer_team_id,sports_gamer_player_id',{listed_in_roster:'eq.1',game_mode_id:'eq.3'}),
+        read('sportsgamer_team_tournament_stats','sports_gamer_league_id,sports_gamer_team_id,team_logo_in_league','sports_gamer_league_id,sports_gamer_team_id')
+      ]);
+      return SEH_winterOfficialTeams(players,teams);
+    };
     const load = async (url) => {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 3000);
@@ -3010,16 +3031,38 @@ function SEH_fetchWinterRosters() {
     };
     const upstream = "https://raw.githubusercontent.com/sweehockey-svg/sweehockey-svg.github.io/main/";
     sehWinterRosterRequest = Promise.allSettled([load(SEH_WINTER_ROSTERS), load(upstream + SEH_WINTER_ROSTERS)])
-      .then((sources) => {
+      .then(async (sources) => {
         const snapshots = sources.filter((source) => source.status === "fulfilled").map((source) => source.value);
         if (!snapshots.length) throw new Error("Winter-trupper saknas.");
-        return snapshots.sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt))[0];
+        const snapshot = snapshots.sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt))[0];
+        const officialTeams = await loadOfficial().catch(error => {
+          console.warn('Winter: kunde inte hämta kval- och divisionstrupper.',error);
+          return [];
+        });
+        return {...snapshot,officialTeams};
       }).catch((error) => {
         sehWinterRosterRequest = undefined;
         throw error;
       });
   }
   return sehWinterRosterRequest;
+}
+
+function SEH_winterOfficialTeams(players, teamRows = []) {
+  const allowed = new Set([536,537,538,539,540,541,542,543,544]);
+  const logos = new Map(teamRows.map(row => [`${row.sports_gamer_league_id}:${row.sports_gamer_team_id}`,row.team_logo_in_league]));
+  const teams = new Map();
+  for (const row of players) {
+    const leagueId=Number(row.sports_gamer_league_id),id=Number(row.sports_gamer_team_id),playerId=Number(row.sports_gamer_player_id);
+    if (!allowed.has(leagueId) || Number(row.listed_in_roster)!==1 || Number(row.game_mode_id)!==3
+      || !Number.isSafeInteger(id) || id<1 || !Number.isSafeInteger(playerId) || playerId<1 || !row.team_name_in_league) continue;
+    const key=`${leagueId}:${id}`;
+    if (!teams.has(key)) teams.set(key,{id,name:row.team_name_in_league,leagueId,leagueName:row.official_league_name,
+      requestedDivision:leagueId>=540?leagueId:null,logoUrl:logos.get(key)||'',players:[]});
+    const team=teams.get(key);
+    if (!team.players.some(player=>player.id===playerId)) team.players.push({id:playerId,name:row.display_gamertag||''});
+  }
+  return [...teams.values()];
 }
 
 function SEH_winterTeam(snapshot, sportsGamerIds) {
@@ -3047,21 +3090,30 @@ function SEH_winterSwedishTeams(snapshot, localTeams) {
 
 function SEH_winterPlayerTeams(snapshot) {
   const matches = new Map();
-  for (const team of snapshot?.teams || []) {
+  const priority = team => {
+    const league=Number(team.leagueId || 535);
+    return league>=540 && league<=544 ? 4 : league===539 ? 3 : league===538 ? 2 : league===536 || league===537 ? 1 : 0;
+  };
+  const ranks=new Map();
+  for (const team of [...(snapshot?.teams || []),...(snapshot?.officialTeams || [])]) {
     for (const player of team.players) {
       const id = Number(player.id);
-      matches.set(id, matches.has(id) ? null : team);
+      const rank=priority(team),previous=matches.get(id);
+      if (!ranks.has(id) || rank>ranks.get(id)) { matches.set(id,team); ranks.set(id,rank); }
+      else if (rank===ranks.get(id) && Number(previous?.id)!==Number(team.id)) matches.set(id,null);
     }
   }
   return matches;
 }
 
 function SEH_winterLabel(team) {
+  if (Number(team.leagueId)>535) return String(team.leagueName || SEH_WINTER_TITLE);
   const division = SEH_WINTER_DIVISIONS[team.requestedDivision];
   return `${SEH_WINTER_TITLE} · Anmäld${division ? ` · ansökt: ${division}` : ""}`;
 }
 
 function SEH_winterTeamUrl(team) {
+  if (Number(team.leagueId)>535) return `https://sportsgamer.gg/leagues/${Number(team.leagueId)}/teams/${Number(team.id)}`;
   return `#/sasong/ecl27winter?section=teams&teamId=${Number(team.id)}`;
 }
 
@@ -3083,7 +3135,7 @@ function SEH_winterClubStatus(snapshot, team) {
   return {
     kind: "team",
     teamName: team.name,
-    href: `https://sportsgamer.gg/leagues/${snapshot.leagueId}/teams/${Number(team.id)}`,
+    href: `https://sportsgamer.gg/leagues/${Number(team.leagueId || snapshot.leagueId)}/teams/${Number(team.id)}`,
     label: SEH_winterLabel(team)
   };
 }
@@ -3102,7 +3154,7 @@ function SEH_applyDirectoryWinterClub(player, snapshot, memberships) {
     currentTeamLogo: "", // Resolve the new logo by name, never reuse the old one.
     currentTeamHref: status.href,
     currentStatus: status.kind,
-    currentStatusSource: "winter-registration"
+    currentStatusSource: Number(winterRegistration.leagueId)>535 ? "winter-tournament" : "winter-registration"
   };
 }
 
