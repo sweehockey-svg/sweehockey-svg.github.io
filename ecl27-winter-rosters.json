@@ -1,6 +1,6 @@
 {
   "leagueId": 535,
-  "checkedAt": "2026-11-30T19:43:55.4249694Z",
+  "checkedAt": "2026-12-02T03:28:30.3657451Z",
   "teams": [
     {
       "id": 4181,
@@ -480,6 +480,10 @@
           "name": "borusseontour77"
         },
         {
+          "id": 3290,
+          "name": "I-THE_EAGLE-I"
+        },
+        {
           "id": 11474,
           "name": "maqareal"
         },
@@ -606,12 +610,24 @@
       "logoUrl": "",
       "players": [
         {
+          "id": 5408,
+          "name": "Mr-JokerCZ"
+        },
+        {
           "id": 6005,
           "name": "Prajzak_CZ"
         },
         {
           "id": 6006,
           "name": "Pepe0203"
+        },
+        {
+          "id": 8704,
+          "name": "TUMIS91"
+        },
+        {
+          "id": 9641,
+          "name": "Tadik16"
         },
         {
           "id": 14655,
@@ -785,10 +801,6 @@
           "name": "Popomasta-SMB"
         },
         {
-          "id": 17584,
-          "name": "SausSosa"
-        },
-        {
           "id": 18523,
           "name": "PePezki_"
         },
@@ -885,10 +897,6 @@
         {
           "id": 5943,
           "name": "Scheibe6"
-        },
-        {
-          "id": 5947,
-          "name": "hufi15"
         },
         {
           "id": 7657,
@@ -1098,6 +1106,10 @@
           "name": "fixarjocke"
         },
         {
+          "id": 15401,
+          "name": "svenrune84"
+        },
+        {
           "id": 17851,
           "name": "Fellywoop"
         },
@@ -1114,7 +1126,7 @@
       "captainIds": [
         8826
       ],
-      "logoUrl": "",
+      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/7063/ED809138-AE48-4575-B7E9-331681DE4513_20261130-181129.png",
       "players": [
         {
           "id": 8826,
@@ -1136,6 +1148,14 @@
         {
           "id": 490,
           "name": "Hurmola"
+        },
+        {
+          "id": 1226,
+          "name": "stimperi"
+        },
+        {
+          "id": 4754,
+          "name": "jalde1976"
         },
         {
           "id": 6909,
@@ -1380,10 +1400,6 @@
           "name": "Tomy-Lang"
         },
         {
-          "id": 17366,
-          "name": "ReCoIlOnSmG"
-        },
-        {
           "id": 17729,
           "name": "maushanderl"
         },
@@ -1402,12 +1418,8 @@
         17545,
         16615
       ],
-      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/7080/18F0447E-4BE1-4731-A141-62F3EDA58FD3_20261116-211713.png",
+      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/7080/BAC01256-543C-4B71-ABD2-7B51090DBA68_20261130-001633.png",
       "players": [
-        {
-          "id": 4508,
-          "name": "L-sk1y-L"
-        },
         {
           "id": 15435,
           "name": "KramSnus_91"
@@ -1419,6 +1431,10 @@
         {
           "id": 16500,
           "name": "KFC Melker"
+        },
+        {
+          "id": 16573,
+          "name": "Twitch_wannika"
         },
         {
           "id": 16615,
@@ -1445,9 +1461,9 @@
       "captainIds": [
         17828,
         9315,
-        17700
+        18561
       ],
-      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/7138/D3E571C2-15D1-4B83-A7B1-D8D0DE812F24_20261129-095943.png",
+      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/7138/file_000000005f8882109e86bebf522cefa2_20261130-153324.png",
       "players": [
         {
           "id": 9315,
@@ -1563,10 +1579,6 @@
           "name": "jasomnajlepsi"
         },
         {
-          "id": 6219,
-          "name": "Azzez_88"
-        },
-        {
           "id": 8153,
           "name": "Aigeu"
         }
@@ -1667,6 +1679,21 @@
       ]
     },
     {
+      "id": 7147,
+      "name": "HC SINIMUSTALIIKE",
+      "requestedDivision": 542,
+      "captainIds": [
+        18578
+      ],
+      "logoUrl": "",
+      "players": [
+        {
+          "id": 18578,
+          "name": "Amppa872"
+        }
+      ]
+    },
+    {
       "id": 7122,
       "name": "HC SLOVAN ESPORTS",
       "requestedDivision": 543,
@@ -1726,7 +1753,7 @@
       "requestedDivision": 544,
       "captainIds": [
         12666,
-        2653
+        12935
       ],
       "logoUrl": "https://sportsgamer.gg/storage/team-logos/415/952/Screenshot_20241006_205330_Chrome_20241116-191501.png",
       "players": [
@@ -1737,6 +1764,10 @@
         {
           "id": 5468,
           "name": "Kentsu43"
+        },
+        {
+          "id": 5865,
+          "name": "Peenkuins"
         },
         {
           "id": 6907,
@@ -1922,8 +1953,8 @@
           "name": "xXReuTschNer98Xx"
         },
         {
-          "id": 3290,
-          "name": "I-THE_EAGLE-I"
+          "id": 3100,
+          "name": "Pauner08"
         },
         {
           "id": 4881,
@@ -2382,6 +2413,10 @@
         {
           "id": 17964,
           "name": "nucce8"
+        },
+        {
+          "id": 18570,
+          "name": "mokki-46"
         }
       ]
     },
@@ -2410,6 +2445,10 @@
         {
           "id": 14124,
           "name": "Prrseus"
+        },
+        {
+          "id": 14506,
+          "name": "xMilchmann95x"
         },
         {
           "id": 15876,
@@ -2532,7 +2571,7 @@
         17523,
         17276
       ],
-      "logoUrl": "",
+      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/7140/IMG-20251022-WA0010_20261130-142556.png",
       "players": [
         {
           "id": 2790,
@@ -2543,8 +2582,16 @@
           "name": "SnykovFin"
         },
         {
+          "id": 14919,
+          "name": "KinkkuBee"
+        },
+        {
           "id": 15924,
           "name": "HannuJr"
+        },
+        {
+          "id": 17276,
+          "name": "Jontterih"
         },
         {
           "id": 17523,
@@ -2652,6 +2699,10 @@
           "name": "Oopodo"
         },
         {
+          "id": 16639,
+          "name": "VvValle16"
+        },
+        {
           "id": 18533,
           "name": "Kiiskine-"
         }
@@ -2703,6 +2754,10 @@
         {
           "id": 18309,
           "name": "Jester_LV"
+        },
+        {
+          "id": 18337,
+          "name": "kriWchix-"
         }
       ]
     },
@@ -2916,7 +2971,7 @@
     {
       "id": 142,
       "name": "Nordic Nosebleed",
-      "requestedDivision": 542,
+      "requestedDivision": 543,
       "captainIds": [
         594,
         932,
@@ -2947,6 +3002,10 @@
         {
           "id": 3425,
           "name": "Sayatu14"
+        },
+        {
+          "id": 7908,
+          "name": "Pelldasto"
         },
         {
           "id": 8004,
@@ -2996,6 +3055,10 @@
         {
           "id": 18505,
           "name": "JFoxnine"
+        },
+        {
+          "id": 18556,
+          "name": "Holmis14"
         }
       ]
     },
@@ -3061,11 +3124,19 @@
         14324,
         16974
       ],
-      "logoUrl": "",
+      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/7143/IMG_4709_20261201-180739.png",
       "players": [
+        {
+          "id": 3558,
+          "name": "Banaania_poskeen"
+        },
         {
           "id": 9494,
           "name": "loewe_robi_91"
+        },
+        {
+          "id": 14324,
+          "name": "kistyjm"
         },
         {
           "id": 16164,
@@ -3078,6 +3149,14 @@
         {
           "id": 17540,
           "name": "Deldue10"
+        },
+        {
+          "id": 17548,
+          "name": "Zeven1988"
+        },
+        {
+          "id": 17584,
+          "name": "SausSosa"
         }
       ]
     },
@@ -3119,6 +3198,27 @@
         {
           "id": 15465,
           "name": "Leiskav"
+        }
+      ]
+    },
+    {
+      "id": 7148,
+      "name": "Nuernberg Nidhoggr",
+      "requestedDivision": 543,
+      "captainIds": [
+        15040,
+        5720,
+        2662
+      ],
+      "logoUrl": "",
+      "players": [
+        {
+          "id": 5720,
+          "name": "TacoLaBonita"
+        },
+        {
+          "id": 15040,
+          "name": "just-boopi"
         }
       ]
     },
@@ -3180,7 +3280,7 @@
         4621,
         7523
       ],
-      "logoUrl": "",
+      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/7114/2FAEC4E9-5E67-494D-BDA7-C3F51B26E79D_20261128-131520.png",
       "players": [
         {
           "id": 2305,
@@ -3240,12 +3340,28 @@
           "name": "vaappu95"
         },
         {
+          "id": 9126,
+          "name": "Nnispe"
+        },
+        {
+          "id": 9160,
+          "name": "F1nishFl4sh"
+        },
+        {
           "id": 15826,
           "name": "Stopi90"
         },
         {
+          "id": 16279,
+          "name": "Samwaes"
+        },
+        {
           "id": 16826,
           "name": "Hinexi"
+        },
+        {
+          "id": 18408,
+          "name": "Debasse"
         },
         {
           "id": 18418,
@@ -3374,7 +3490,7 @@
     },
     {
       "id": 7023,
-      "name": "Penta",
+      "name": "PENTA",
       "requestedDivision": 541,
       "captainIds": [
         8386,
@@ -3695,6 +3811,10 @@
           "name": "kekymasa"
         },
         {
+          "id": 17180,
+          "name": "janindou"
+        },
+        {
           "id": 17184,
           "name": "NUPENVIINA"
         }
@@ -3785,6 +3905,14 @@
           "name": "HeinousM"
         },
         {
+          "id": 6805,
+          "name": "Valosaari92"
+        },
+        {
+          "id": 8198,
+          "name": "Latv1sOP"
+        },
+        {
           "id": 16720,
           "name": "Qurr3"
         }
@@ -3810,8 +3938,16 @@
           "name": "Vamoux"
         },
         {
+          "id": 2649,
+          "name": "Kozeec"
+        },
+        {
           "id": 8612,
           "name": "xLeikku"
+        },
+        {
+          "id": 11177,
+          "name": "aaksu17"
         },
         {
           "id": 15347,
@@ -4081,7 +4217,7 @@
         16112,
         15563
       ],
-      "logoUrl": "",
+      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/7144/5E4C04CA-7E8F-4B4A-ABE5-D047D7681B8A_20261130-190521.png",
       "players": [
         {
           "id": 15539,
@@ -4090,6 +4226,10 @@
         {
           "id": 15563,
           "name": "Vxxlle-_-"
+        },
+        {
+          "id": 16112,
+          "name": "Drxisaitl"
         },
         {
           "id": 18563,
@@ -4265,6 +4405,34 @@
       ]
     },
     {
+      "id": 7146,
+      "name": "SLOVAK LIONS",
+      "requestedDivision": 544,
+      "captainIds": [
+        14197,
+        17421
+      ],
+      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/7146/019ec016-83d2-4b2d-978b-aef8cb14b657 (5)_20261201-142342.png",
+      "players": [
+        {
+          "id": 14197,
+          "name": "Tobias212121"
+        },
+        {
+          "id": 18572,
+          "name": "proste_kodysekk"
+        },
+        {
+          "id": 18575,
+          "name": "seba_xs_"
+        },
+        {
+          "id": 18576,
+          "name": "Kuncino_cz"
+        }
+      ]
+    },
+    {
       "id": 7069,
       "name": "SSK Academy eSport",
       "requestedDivision": 542,
@@ -4375,6 +4543,10 @@
         {
           "id": 12146,
           "name": "SmAyK99"
+        },
+        {
+          "id": 14721,
+          "name": "Brainrovsky"
         },
         {
           "id": 16031,
@@ -4499,10 +4671,6 @@
           "name": "Pinson91"
         },
         {
-          "id": 5865,
-          "name": "Peenkuins"
-        },
-        {
           "id": 6811,
           "name": "nikkerttoni"
         },
@@ -4521,6 +4689,51 @@
       ]
     },
     {
+      "id": 716,
+      "name": "Team Infernus",
+      "requestedDivision": 542,
+      "captainIds": [
+        2891,
+        18039,
+        1367
+      ],
+      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/716/Infernus_beispiele_fertig_logo_100_x_100_14_18_Zoll_100_100_mm_20261201-105324.png",
+      "players": [
+        {
+          "id": 1367,
+          "name": "daen85"
+        },
+        {
+          "id": 2891,
+          "name": "Panga87"
+        },
+        {
+          "id": 5065,
+          "name": "Fortes-Sd"
+        },
+        {
+          "id": 5947,
+          "name": "hufi15"
+        },
+        {
+          "id": 6068,
+          "name": "WampenWalter1988"
+        },
+        {
+          "id": 10311,
+          "name": "kindzadza23"
+        },
+        {
+          "id": 15451,
+          "name": "powerdonald99"
+        },
+        {
+          "id": 18039,
+          "name": "MaxMiller17_"
+        }
+      ]
+    },
+    {
       "id": 7142,
       "name": "TeNo",
       "requestedDivision": 543,
@@ -4531,6 +4744,14 @@
       ],
       "logoUrl": "",
       "players": [
+        {
+          "id": 12923,
+          "name": "Maknn342"
+        },
+        {
+          "id": 15022,
+          "name": "Lordvdr"
+        },
         {
           "id": 15969,
           "name": "JahtiJannu"
@@ -4755,6 +4976,47 @@
       ]
     },
     {
+      "id": 7145,
+      "name": "TROCCA",
+      "requestedDivision": 544,
+      "captainIds": [
+        412,
+        78,
+        10722
+      ],
+      "logoUrl": "",
+      "players": [
+        {
+          "id": 78,
+          "name": "Carlsson-x-91"
+        },
+        {
+          "id": 412,
+          "name": "FarbrorAnton"
+        },
+        {
+          "id": 1953,
+          "name": "aeonchase_"
+        },
+        {
+          "id": 10722,
+          "name": "Robert199019"
+        },
+        {
+          "id": 16762,
+          "name": "adjanQ"
+        },
+        {
+          "id": 18573,
+          "name": "stprkh_"
+        },
+        {
+          "id": 18574,
+          "name": "Zmirko98"
+        }
+      ]
+    },
+    {
       "id": 1902,
       "name": "Trojans",
       "requestedDivision": 542,
@@ -4900,7 +5162,7 @@
         18419,
         18115
       ],
-      "logoUrl": "",
+      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/7141/IMG_4995_20261130-170322.png",
       "players": [
         {
           "id": 14618,
@@ -4937,6 +5199,10 @@
         {
           "id": 18569,
           "name": "kHexLV"
+        },
+        {
+          "id": 18571,
+          "name": "barron777-007"
         }
       ]
     },
@@ -4946,10 +5212,15 @@
       "requestedDivision": 540,
       "captainIds": [
         1335,
-        967
+        967,
+        966
       ],
       "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/6722/de391MiF_20261122-142243.png",
       "players": [
+        {
+          "id": 966,
+          "name": "wengerii"
+        },
         {
           "id": 967,
           "name": "Anhel_Kuru"
@@ -4965,6 +5236,10 @@
         {
           "id": 1335,
           "name": "jm98II"
+        },
+        {
+          "id": 2734,
+          "name": "Lxndstrom"
         },
         {
           "id": 5153,
@@ -5163,6 +5438,10 @@
           "name": "Mathiasgamer_07"
         },
         {
+          "id": 14575,
+          "name": "JoakimOilers"
+        },
+        {
           "id": 17215,
           "name": "Kaxen88"
         }
@@ -5176,7 +5455,7 @@
         10194,
         15747
       ],
-      "logoUrl": "",
+      "logoUrl": "https://sportsgamer.gg/storage/team-logos/535/7073/1a8aedcc-ff9f-4e7a-938d-059f929e833b_20261127-104914.png",
       "players": [
         {
           "id": 692,
