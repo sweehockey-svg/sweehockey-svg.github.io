@@ -5,7 +5,15 @@ const vm = require("node:vm");
 
 const root = path.join(__dirname, "..");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
-const snapshot = require("../ecl27-winter-rosters.json");
+const publishedSnapshot = require("../ecl27-winter-rosters.json");
+assert.equal(publishedSnapshot.leagueId,535);
+assert.ok(Array.isArray(publishedSnapshot.teams));
+// Registration is a live list: teams leave it when moved to divisions.
+// Behavioural tests must not require particular teams to remain on that list.
+const snapshot = {leagueId:535,checkedAt:"2026-11-20T12:00:00Z",teams:[
+  {id:6709,name:"INVICTUS AEGIS",requestedDivision:541,players:[{id:1001,name:"TestCaptain"}]},
+  {id:99901,name:"PENTA",requestedDivision:542,players:[{id:16103,name:"Redhawk1765"}]}
+]};
 const constants = app.slice(app.indexOf("const SEH_WINTER_TITLE"), app.indexOf("let sehWinterRosterRequest;") + "let sehWinterRosterRequest;".length);
 const helpers = app.slice(app.indexOf("function SEH_fetchWinterRosters()"), app.indexOf("async function SEH_addWinterTeamLink("));
 const body = constants + helpers;
@@ -124,11 +132,15 @@ assert.equal(routeFor("#/lagbygge?ecl27lag=refuse-too-lose").key, "teamBuilds");
   const other = [division(535, "ECL '27 Winter Registration"), division(545, "ECL '27 Winter Pro Qualifier"),
     division(507, "ECL '26 Spring Elite")];
   assert.equal(await getWinterConfiguration(base, other), base);
-  const official = await getWinterConfiguration(base, [...other, division(550, "ECL ’27: Winter - Elite"), division(551, "ECL '27 Winter Pro")]);
+  const official = await getWinterConfiguration(base, [...other, division(540, "ECL ’27: Winter - Elite 🇪🇺"), division(541, "ECL '27 Winter Pro 🇪🇺"), division(550, "ECL '27 Winter Elite")]);
   assert.equal(official.registrationRosters, false);
-  assert.equal(official.leagueIds.join(","), "550,551");
-  assert.equal(official.divisionByLeague.get(551), "pro");
+  assert.equal(official.leagueIds.join(","), "540,541");
+  assert.equal(official.divisionByLeague.get(541), "pro");
   assert.equal(official.divisions.length, 2);
+  const five = await getWinterConfiguration({...base,divisions:["elite","pro","lite","core","neo"].map(id=>({id}))},
+    ["Elite","Pro","Lite","Core","Neo"].map((name,i)=>division(540+i,`ECL '27: Winter - ${name} 🇪🇺`)));
+  assert.equal(five.leagueIds.join(","),"540,541,542,543,544");
+  assert.equal(five.registrationRosters,false);
   const newer = { ...snapshot, checkedAt: "2026-12-08T22:00:00Z" };
   const run = (fetch) => vm.runInNewContext(body + "SEH_fetchWinterRosters()", { fetch, AbortController, setTimeout, clearTimeout });
   const response = (data) => ({ ok: true, json: async () => data });

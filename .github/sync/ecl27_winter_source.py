@@ -7,7 +7,8 @@ import os
 import re
 from pathlib import Path
 
-DIVISION = re.compile(r"ecl\s*['’‘]?\s*27\s*:?\s*winter\s*[-–—:]?\s*(elite|pro|lite|core|neo)", re.I)
+DIVISION = re.compile(r"ecl\s*['’‘]?\s*27\s*:?\s*winter\s*[-–—:]?\s*(elite|pro|lite|core|neo)(?:\s+[\U0001F1E6-\U0001F1FF]{2}\uFE0F?)?", re.I)
+OFFICIAL_DIVISIONS = {540: "Elite", 541: "Pro", 542: "Lite", 543: "Core", 544: "Neo"}
 MATCH_FILE = Path("/tmp/ecl27_winter_matches.csv")
 
 
@@ -21,8 +22,10 @@ def select_divisions(rows):
     for row in rows:
         division = division_for_name(row["leagueName"])
         league_id = int(row["leagueID"])
-        if not division or league_id == 535:
+        if league_id not in OFFICIAL_DIVISIONS:
             continue
+        if division != OFFICIAL_DIVISIONS[league_id]:
+            raise RuntimeError(f"Unexpected ECL '27 Winter division name for league {league_id}")
         if division in selected and selected[division][0] != league_id:
             raise RuntimeError(f"Multiple official ECL '27 Winter {division} IDs")
         selected[division] = (league_id, bool(row["has_results"]))
@@ -81,6 +84,8 @@ def main():
     finally:
         connection.close()
     selected = select_divisions(rows)
+    if not selected:
+        raise RuntimeError("No official Winter teams found in leagues 540–544; refusing a successful empty sync")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write("league_ids=" + ",".join(str(v[0]) for v in selected.values()) + "\n")
         output.write("played_ids=" + ",".join(str(v[0]) for v in selected.values() if v[1]) + "\n")

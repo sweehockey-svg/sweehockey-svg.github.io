@@ -143,7 +143,8 @@ jobs:
           done
 
       - name: Read tournament statistics for the permanent cohort
-        if: (github.event_name == 'workflow_dispatch' && !inputs.winter_only) || steps.winter.outputs.played_ids != ''
+        # Official rosters must be imported even before their first match.
+        if: (github.event_name == 'workflow_dispatch' && !inputs.winter_only) || steps.winter.outputs.league_ids != ''
         id: export
         env:
           DB_HOST: ${{ secrets.SVENSK_DB_HOST }}
@@ -153,7 +154,7 @@ jobs:
           DB_PASSWORD: ${{ secrets.SVENSK_DB_PASSWORD }}
           SSH_HOST: ${{ secrets.SVENSK_SSH_HOST }}
           SSH_LOCAL_DB_PORT: ${{ secrets.SVENSK_SSH_LOCAL_DB_PORT }}
-          LEAGUE_IDS: ${{ steps.winter.outputs.played_ids || inputs.league_ids }}
+          LEAGUE_IDS: ${{ steps.winter.outputs.league_ids || inputs.league_ids }}
           CURRENT_LEAGUE_WINDOW: '8'
         run: python .github/sync/export_current_swedish_player_stats.py
 

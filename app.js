@@ -21265,8 +21265,12 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       official_league_name: "ilike.*ECL*27*Winter*",
       order: "sports_gamer_league_id,sports_gamer_team_id,statistics_stage"
     });
-    const officialName = /^ecl\s*['’‘]?\s*27\s*:?\s*winter\s*[-–—:]?\s*(elite|pro|lite|core|neo)$/i;
-    const leagueRows = rows.filter((row) => Number(row.sports_gamer_league_id) !== 535 && officialName.test(String(row.official_league_name).trim()));
+    const officialName = /^ecl\s*['’‘]?\s*27\s*:?\s*winter\s*[-–—:]?\s*(elite|pro|lite|core|neo)(?:\s+[\u{1F1E6}-\u{1F1FF}]{2}\uFE0F?)?$/iu;
+    const officialDivisions = new Map([[540,"elite"],[541,"pro"],[542,"lite"],[543,"core"],[544,"neo"]]);
+    const leagueRows = rows.filter((row) => {
+      const match = String(row.official_league_name).trim().match(officialName);
+      return match && officialDivisions.get(Number(row.sports_gamer_league_id)) === match[1].toLowerCase();
+    });
     const divisionByLeague = new Map(leagueRows.map((row) => [
       Number(row.sports_gamer_league_id), String(row.official_league_name).trim().match(officialName)[1].toLowerCase()
     ]));

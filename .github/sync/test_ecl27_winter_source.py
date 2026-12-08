@@ -30,16 +30,19 @@ class WinterSourceTest(TestCase):
             {"leagueID": 535, "leagueName": "ECL '27 Winter Registration", "has_results": 0},
             {"leagueID": 507, "leagueName": "ECL '26 Spring Elite", "has_results": 1},
             {"leagueID": 545, "leagueName": "ECL '27 Winter Pro Qualifier", "has_results": 1},
-            {"leagueID": 550, "leagueName": "ECL ’27: Winter - Elite", "has_results": 0},
-            {"leagueID": 551, "leagueName": "ECL '27 Winter Pro", "has_results": 1},
+            {"leagueID": 540, "leagueName": "ECL ’27: Winter - Elite 🇪🇺", "has_results": 0},
+            {"leagueID": 541, "leagueName": "ECL '27 Winter Pro 🇪🇺", "has_results": 1},
+            {"leagueID": 550, "leagueName": "ECL '27 Winter Elite", "has_results": 0},
         ]
-        self.assertEqual(select_divisions(rows), {"Elite": (550, False), "Pro": (551, True)})
+        self.assertEqual(select_divisions(rows), {"Elite": (540, False), "Pro": (541, True)})
+
+    def test_all_five_published_flagged_names_are_selected_before_any_match(self):
+        names = ("Elite", "Pro", "Lite", "Core", "Neo")
+        rows = [{"leagueID": 540+i, "leagueName": f"ECL '27: Winter - {name} 🇪🇺", "has_results": 0} for i,name in enumerate(names)]
+        self.assertEqual(select_divisions(rows), {name:(540+i,False) for i,name in enumerate(names)})
 
     def test_ambiguous_division_stops_instead_of_publishing_wrong_league(self):
-        rows = [
-            {"leagueID": n, "leagueName": "ECL '27 Winter Pro", "has_results": 0}
-            for n in (550, 551)
-        ]
+        rows = [{"leagueID":540,"leagueName":"ECL '27 Winter Pro 🇪🇺","has_results":0}]
         with self.assertRaises(RuntimeError):
             select_divisions(rows)
 
