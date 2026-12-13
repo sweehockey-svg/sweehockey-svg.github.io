@@ -7,3 +7,5 @@ function loadRoute(){const route=secRoute(location.hash.slice(1)||'/'),target=ap
 window.addEventListener('hashchange',loadRoute);
 window.addEventListener('message',event=>{if(event.origin!==appOrigin||event.source!==frame.contentWindow||event.data?.type!=='seh-sec-route')return;const route=secRoute(event.data.path),next=route==='/'?'': '#'+route;if(location.hash!==next)history.replaceState(null,'',location.pathname+location.search+next);});
 loadRoute();
+
+// Standalone SEC Träning entry point; no main-site navigation changes.
