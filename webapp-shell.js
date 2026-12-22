@@ -11611,7 +11611,17 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       top_points:Number(row?.top_points)||0,
       top_player_url:String(row?.top_player_url||'')
     })));
-    sehNativeTeamDirectoryState.promise=primary().catch(error=>{
+    const useLiveHistory=new URLSearchParams(location.search).get('historySource')==='supabase';
+    const loadStatic=()=>fetch('/data/laghistorik-mobile-pilot-v1.json',{cache:'no-cache'}).then(response=>{
+      if(!response.ok)throw new Error('Laghistorikens mobilfil: HTTP '+response.status);
+      return response.json();
+    }).then(data=>{
+      if(data.version!==1||!Number.isFinite(Date.parse(data.exported_at))||!Array.isArray(data.rows)||data.rows.length!==data.count||!data.rows.length||
+        data.rows.some(row=>row.effective_country!=='SE'||!Number(row.team_id)||!String(row.current_name||'').trim()))throw new Error('Ogiltig laghistorikexport för mobilen.');
+      return data.rows;
+    });
+    sehNativeTeamDirectoryState.promise=(useLiveHistory?primary():loadStatic()).catch(error=>{
+      if(!useLiveHistory)throw error;
       console.warn('[Svensk eHockey] Primär laglista kunde inte hämtas, provar reservkälla',error);
       return fallback();
     }).then(rows=>{
