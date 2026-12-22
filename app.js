@@ -228,6 +228,48 @@ function SEH_initHistory(options = {}) {
   
     const APP_BUILD = "2026-10-05-v13022-current-scl-team-names";
     const PAGE_SIZE = 1000;
+    // Public, read-only snapshot of the same fields as the original REST queries.
+    // The old REST path is available only by explicitly opting in.
+    const useLiveHistory = new URLSearchParams(location.search).get("historySource") === "supabase";
+    const snapshotViews = {
+      v_local_team_list: "teams",
+      v_ehockey_team_tournaments_web_v14: "tournaments",
+      v_ehockey_team_all_time_players_chronological: "players",
+      v_ehockey_league_catalog_v1: "leagues",
+      sportsgamer_league_teams_current: "scl"
+    };
+    let historySnapshotPromise, historySnapshot;
+    function loadHistorySnapshot() {
+      if (!historySnapshotPromise) historySnapshotPromise = fetch(new URL("data/laghistorik-pilot-v1.json", location.origin + "/"), {cache:"no-cache"})
+        .then(response => { if (!response.ok) throw new Error("Laghistorikens datafil: HTTP " + response.status); return response.json(); })
+        .then(data => {
+          if (data.version !== 1 || !Number.isFinite(Date.parse(data.exported_at))) throw new Error("Ogiltig laghistorikexport.");
+          for (const key of [...Object.values(snapshotViews), "winterplayers", "winterteams"]) {
+            const block = data.views?.[key];
+            if (!Array.isArray(block?.fields) || !Array.isArray(block?.rows) || block.rows.length !== block.count ||
+                block.rows.some(row => !Array.isArray(row) || row.length !== block.fields.length)) throw new Error("Ofullständig laghistorikexport: " + key);
+          }
+          historySnapshot = data;
+          return data;
+        }).catch(error => { historySnapshotPromise = undefined; throw error; });
+      return historySnapshotPromise;
+    }
+    async function readSnapshotRows(key) {
+      const block = (await loadHistorySnapshot()).views[key];
+      return block.rows.map(row => Object.fromEntries(block.fields.map((field, i) => [field, row[i]])));
+    }
+    async function loadHistoryWinterRosters() {
+      if (useLiveHistory) return SEH_fetchWinterRosters();
+      const [snapshot, players, teams] = await Promise.all([
+        fetch(new URL(SEH_WINTER_ROSTERS, location.origin + "/"), {cache:"no-cache"}).then(response => {
+          if (!response.ok) throw new Error("Winter-truppfilen saknas.");
+          return response.json();
+        }).catch(() => null),
+        readSnapshotRows("winterplayers"), readSnapshotRows("winterteams")
+      ]);
+      if (!snapshot || snapshot.leagueId !== 535 || !Array.isArray(snapshot.teams) || !Number.isFinite(Date.parse(snapshot.checkedAt))) return null;
+      return {...snapshot,officialTeams:SEH_winterOfficialTeams(players,teams)};
+    }
   
     const state = {
       teams: [],
@@ -607,6 +649,7 @@ function SEH_initHistory(options = {}) {
     }
   
     async function fetchJson(view, params) {
+      if (!useLiveHistory && view === "sportsgamer_league_teams_current") return readSnapshotRows(snapshotViews[view]);
       const { response, body } = await fetchSupabaseResponse(
         createApiUrl(view, params),
         {
@@ -631,6 +674,7 @@ function SEH_initHistory(options = {}) {
   
   
     async function fetchAllPages(view, baseParams, normalizer) {
+      if (!useLiveHistory && snapshotViews[view]) return (await readSnapshotRows(snapshotViews[view])).map(normalizer);
       const allRows = [];
       let offset = 0;
   
@@ -2053,7 +2097,7 @@ function SEH_initHistory(options = {}) {
       if (elements.reloadButton) elements.reloadButton.disabled = true;
       elements.resultText.textContent = "Laddar laghistorik…";
   
-      if (!hasValidConfig()) {
+      if (useLiveHistory && !hasValidConfig()) {
         elements.loadingState.hidden = true;
         elements.setupNotice.hidden = false;
         if (elements.reloadButton) elements.reloadButton.disabled = false;
@@ -2070,7 +2114,7 @@ function SEH_initHistory(options = {}) {
             (error) => ({ ok: false, error, players: [] })
           ),
           fetchLeagueDisplayNames(),
-          SEH_fetchWinterRosters().catch(() => null)
+          loadHistoryWinterRosters().catch(() => null)
         ]);
   
         state.teams = teams;
@@ -2099,7 +2143,7 @@ function SEH_initHistory(options = {}) {
         buildTournamentFilter();
         buildSeasonFilter();
         updateHistoryYearCount();
-        state.loadedAt = new Date();
+        state.loadedAt = useLiveHistory ? new Date() : new Date(historySnapshot.exported_at);
         elements.lastUpdated.textContent = `Uppdaterad ${new Intl.DateTimeFormat("sv-SE", {
           dateStyle: "short",
           timeStyle: "medium"
