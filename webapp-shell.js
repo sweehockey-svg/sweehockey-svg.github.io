@@ -16855,7 +16855,16 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
 
     state.promise=(async()=>{
       try{
-        const [teamRows,statRows,historyRows,playerRows,podiumRows]=await Promise.all([
+        const [teamRows,statRows,historyRows,playerRows,podiumRows]=Number(teamId)===33&&new URLSearchParams(location.search).get('historySource')!=='supabase'
+          ? await (async()=>{
+            const response=await fetch('/data/team-profile-pilot-33-v1.json',{cache:'default'});
+            if(!response.ok)throw new Error('Lagprofilens snapshot kunde inte hämtas');
+            const snapshot=await response.json();
+            const keys=["v_local_team_list","v_local_team_tournaments","v_ehockey_team_tournaments_web_v14","v_ehockey_team_all_time_players_central_v1","v_ehockey_team_podiums_web_v2"];
+            if(snapshot.version!==1||Number(snapshot.team_id)!==33||!keys.every(key=>Array.isArray(snapshot.rows?.[key]))||snapshot.rows[keys[0]]?.[0]?.team_id!==33)throw new Error('Ogiltig lagprofilssnapshot');
+            return keys.map(key=>snapshot.rows[key]);
+          })()
+          : await Promise.all([
           sehTeamDirectRest('v_local_team_list',{
             select:'team_id,current_name,effective_country,league_appearances,first_registered_at,last_registered_at,logo_path,logo_url,profile_url',
             team_id:`eq.${teamId}`,
