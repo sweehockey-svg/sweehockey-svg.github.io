@@ -11975,7 +11975,17 @@ function SEH_initTeam() {
       }
   
       try {
-        const team = await fetchTeam(teamId);
+        const usePilot = teamId === 33 && new URLSearchParams(location.search).get("historySource") !== "supabase";
+        let pilot = null;
+        if (usePilot) {
+          const response = await fetch("/data/team-profile-desktop-pilot-33-v1.json");
+          if (!response.ok) throw new Error("Lagprofilens sparade data kunde inte hämtas.");
+          pilot = await response.json();
+          if (pilot.version !== 1 || pilot.team_id !== teamId ||
+              !["team","tournaments","players","counts"].every(key => Array.isArray(pilot.rows?.[key])) ||
+              pilot.rows.team[0]?.team_id !== teamId) throw new Error("Ogiltig sparad lagprofil.");
+        }
+        const team = pilot ? normalizeTeam(pilot.rows.team[0]) : await fetchTeam(teamId);
   
         if (!team || team.country !== "SE") {
           throw new Error(
@@ -11991,7 +12001,12 @@ function SEH_initTeam() {
           latestLeadership,
           currentSclPlayers,
           winter
-        ] = await Promise.all([
+        ] = pilot ? [
+          dedupeTeamTournaments(pilot.rows.tournaments.map(normalizeTournament)),
+          pilot.rows.players.map(normalizeAllTimePlayer),
+          new Map(pilot.rows.counts.map(row => [Number(row.league_id),number(row.player_count)])),
+          [], [], [], null
+        ] : await Promise.all([
           fetchTournaments(team),
           fetchAllTimePlayers(teamId),
           fetchPlayerCounts(team),
@@ -12029,14 +12044,14 @@ function SEH_initTeam() {
           ),
           currentSclPlayers
         );
-        await hydrateApprovedPlayerImages(state.allTimePlayers);
+        if (!pilot) await hydrateApprovedPlayerImages(state.allTimePlayers);
         state.playerCounts = mergeUnlinkedPlayerCounts(
           playerCounts,
           unlinkedTeamPlayers
         );
         state.latestLeadership = latestLeadership;
         state.showAllPlayerCards = false;
-        state.loadedAt = new Date();
+        state.loadedAt = pilot ? new Date(pilot.exported_at) : new Date();
   
         renderTeamHeader();
         renderSummary();
@@ -12049,6 +12064,14 @@ function SEH_initTeam() {
         populateCompetitionFilter();
         applyTournamentFilters();
   
+        elements.teamPage.querySelector("[data-team-profile-pilot]")?.remove();
+        if (pilot) {
+          const note = document.createElement("p");
+          note.dataset.teamProfilePilot = "true";
+          note.textContent = "Sparad lagstatistik från GitHub. Aktuell trupp, kaptener och nya spelarbildsändringar uppdateras inte i testläget.";
+          note.style.cssText = "padding:12px;margin:12px 0;color:inherit;background:rgba(127,127,127,.12);";
+          elements.teamPage.prepend(note);
+        }
         elements.teamPage.hidden = false;
       } catch (error) {
         showError(error);
