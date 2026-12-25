@@ -10180,7 +10180,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
 
   /* ===== SPELARE V6: DIREKT FRÅN SERVERCACHE, INGEN DOM-SKRAPNING ===== */
   const SEH_PLAYER_PAGE_SIZE=20;
-  const SEH_PLAYER_IMPL_VERSION='directory-card-v4-paged-rest';
+  const SEH_PLAYER_IMPL_VERSION='directory-card-v5-github';
   const SEH_PLAYER_BATCH_SIZE=100;
   const SEH_PLAYER_DIRECTORY_ENDPOINT='https://oujqnvrczdavqbqaavuh.supabase.co/functions/v1/app-player-directory?key=seh-player-directory-2026-v1&v=3';
   const SEH_PLAYER_RANKING_ENDPOINT='https://oujqnvrczdavqbqaavuh.supabase.co/functions/v1/app-player-ranking?key=seh-player-ranking-2026-v1&v=11';
@@ -10274,6 +10274,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
   }
 
   function loadZeroPlayerRanking(){
+    if(zeroUseSavedDirectory()&&route().kind==='players')return Promise.resolve(sehZeroPlayer.ranking);
     if(sehZeroPlayer.ranking instanceof Map&&sehZeroPlayer.ranking.size>1000)return Promise.resolve(sehZeroPlayer.ranking);
     if(window.__SEH_PLAYER_RANKING_MAP__ instanceof Map&&window.__SEH_PLAYER_RANKING_MAP__.size>1000){
       sehZeroPlayer.ranking=window.__SEH_PLAYER_RANKING_MAP__;
@@ -10352,6 +10353,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     sehApprovedPortraits=map;
   }
   function sehRefreshApprovedPortraits(){
+    if(route().kind==='players'&&new URLSearchParams(location.search).get('historySource')!=='supabase')return Promise.resolve();
     if(sehApprovedPortraitPromise)return sehApprovedPortraitPromise;
     if(Date.now()-sehApprovedPortraitChecked<30000)return Promise.resolve();
     sehApprovedPortraitChecked=Date.now();
@@ -10592,6 +10594,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
   }
 
   function zeroPlayerHrefFromRow(row,name){
+    if(row.snapshot_route)return '#/spelare/'+encodeURIComponent(row.snapshot_route);
     try{
       if(typeof window.SEH_playerProfileUrl==='function')return window.SEH_playerProfileUrl(row.player_key,name);
     }catch(error){}
@@ -10615,8 +10618,10 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       ? String(row.current_team_name||'Aktuellt lag').replace(/\s+/g,' ').trim()
       : currentStatus==='free_agent'
         ? 'Free Agent'
-        : 'Inget aktuellt lag';
-    const latestTeam=currentTeam;
+        : currentStatus==='unknown'
+          ? (latestHistoricalTeam?'Senast: '+latestHistoricalTeam:'Lagstatus okänd')
+          : 'Inget aktuellt lag';
+    const latestTeam=currentStatus==='unknown'?latestHistoricalTeam:currentTeam;
     const latest=[latestSeason,currentTeam].filter(Boolean).join(' · ');
     const clubs=zeroNumber(row.club_count);
     const games=zeroNumber(row.career_games);
@@ -10691,6 +10696,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
   }
 
   function zeroLoadRemainingPlayerDirectory(){
+    if(zeroUseSavedDirectory())return loadZeroPlayerDirectory();
     if(sehZeroPlayer.directoryFullyLoaded)return Promise.resolve(sehZeroPlayer.all);
     if(sehZeroPlayer.directoryBackgroundPromise)return sehZeroPlayer.directoryBackgroundPromise;
 
@@ -10724,7 +10730,24 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     return sehZeroPlayer.directoryBackgroundPromise;
   }
 
+  function zeroUseSavedDirectory(){return new URLSearchParams(location.search).get('historySource')!=='supabase';}
   function loadZeroPlayerDirectory(){
+    if(zeroUseSavedDirectory()){
+      if(sehZeroPlayer.directoryFullyLoaded&&sehZeroPlayer.all.length)return Promise.resolve(sehZeroPlayer.all);
+      if(sehZeroPlayer.directoryPromise)return sehZeroPlayer.directoryPromise;
+      const load=window.SEH_loadSavedPlayerDirectory||(()=>fetch('/data/player-profiles-v1/directory-se-v1.json').then(r=>{if(!r.ok)throw Error('Sparat register HTTP '+r.status);return r.json();}).then(data=>{if(data.version!==1||!Array.isArray(data.rows)||!data.rows.length)throw Error('Ogiltigt sparat register');return data.rows;}));
+      sehZeroPlayer.directoryPromise=load().then(raw=>{
+        const rows=zeroNormalizeDirectoryBatch(raw);
+        if(!rows.length)throw Error('Tomt sparat spelarregister');
+        sehZeroPlayer.all=rows;
+        sehZeroPlayer.directoryRawOffset=raw.length;
+        sehZeroPlayer.directoryFullyLoaded=true;
+        window.__SEH_PLAYER_DIRECTORY_ROWS__=rows;
+        window.__SEH_PLAYER_DIRECTORY_COMPLETE__=true;
+        return rows;
+      }).finally(()=>{sehZeroPlayer.directoryPromise=null;});
+      return sehZeroPlayer.directoryPromise;
+    }
     sehRefreshApprovedPortraits();
     if(Array.isArray(sehZeroPlayer.all)&&sehZeroPlayer.all.length>0){
       if(!sehZeroPlayer.directoryFullyLoaded)zeroLoadRemainingPlayerDirectory();
@@ -11009,7 +11032,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       ? sehWebAppCanonicalTeamName(data.currentTeam,data.currentTeamId)
       : isFreeAgent
         ? 'Free Agent'
-        : 'Inget aktuellt lag';
+        : data.currentStatus==='unknown' ? (data.currentTeam||'Lagstatus okänd') : 'Inget aktuellt lag';
     const rank=zeroRankingForName(data.name);
     const rankNo=Number(rank?.overall_rank);
     const rankPoints=Number(rank?.ranking_points);
@@ -11087,7 +11110,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     const visible=sehZeroPlayer.showAll?items:items.slice(start,start+SEH_PLAYER_PAGE_SIZE);
     const token=++sehZeroPlayer.renderToken;
 
-    const loadingSuffix=sehZeroPlayer.directoryFullyLoaded?'':' · laddar fler…';
+    const loadingSuffix=zeroUseSavedDirectory()?' · sparad statistik':sehZeroPlayer.directoryFullyLoaded?'':' · laddar fler…';
     sehZeroPlayer.summary.textContent=(sehZeroPlayer.showAll
       ?`Visar alla ${items.length} svenska spelare`
       :`Visar ${items.length?start+1:0}–${Math.min(start+SEH_PLAYER_PAGE_SIZE,items.length)} av ${items.length} svenska spelare`)+loadingSuffix;
@@ -11250,8 +11273,11 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
         ['ranking','Bästa ranking'],['average-ranking','Bästa snittranking'],['games','Flest matcher'],['points','Flest poäng'],['clubs','Flest klubbar'],['name','Namn A–Ö']
       ];
       options.forEach(([value,label])=>{
-        const option=document.createElement('option');option.value=value;option.textContent=label;sort.appendChild(option);
+        const option=document.createElement('option');option.value=value;option.textContent=label;
+        if(zeroUseSavedDirectory()&&['ranking','average-ranking'].includes(value)){option.disabled=true;option.textContent+=' (ej tillgänglig)';}
+        sort.appendChild(option);
       });
+      if(zeroUseSavedDirectory()&&['ranking','average-ranking'].includes(sehZeroPlayer.upperSort))sehZeroPlayer.upperSort='games';
       sort.value=options.some(([value])=>value===sehZeroPlayer.upperSort)?sehZeroPlayer.upperSort:'games';
       sort.addEventListener('change',event=>{
         event.stopPropagation();
@@ -11452,8 +11478,10 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
           else renderZeroPlayerPage();
         });
       },250);
-      if(sehZeroPlayer.directoryFullyLoaded)startRankingLoad();
-      else zeroLoadRemainingPlayerDirectory().then(startRankingLoad);
+      if(!zeroUseSavedDirectory()){
+        if(sehZeroPlayer.directoryFullyLoaded)startRankingLoad();
+        else zeroLoadRemainingPlayerDirectory().then(startRankingLoad);
+      }
     }finally{
       sehZeroPlayer.building=false;
     }

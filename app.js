@@ -2283,6 +2283,27 @@ async function SEH_loadPlayerRanking() {
   return SEH_playerRankingPromise;
 }
 
+// Public static player directory; read once per page, independent of Supabase.
+let SEH_savedPlayerDirectoryPromise = null;
+function SEH_useSavedPlayerDirectory() {
+  return new URLSearchParams(location.search).get("historySource") !== "supabase";
+}
+function SEH_loadSavedPlayerDirectory() {
+  if (!SEH_savedPlayerDirectoryPromise) {
+    SEH_savedPlayerDirectoryPromise = fetch("/data/player-profiles-v1/directory-se-v1.json")
+      .then(response => { if (!response.ok) throw new Error("Sparat spelarregister: HTTP " + response.status); return response.json(); })
+      .then(data => {
+        if (data.version !== 1 || !Array.isArray(data.rows) || !data.rows.length ||
+            data.rows.some(row => !/^[a-f0-9]{32,64}$/.test(row.player_key) || row.player_country !== "SE" || !row.snapshot_route))
+          throw new Error("Ogiltigt sparat spelarregister.");
+        return data.rows;
+      }).catch(error => { SEH_savedPlayerDirectoryPromise = null; throw error; });
+  }
+  return SEH_savedPlayerDirectoryPromise;
+}
+window.SEH_loadSavedPlayerDirectory = SEH_loadSavedPlayerDirectory;
+window.SEH_useSavedPlayerDirectory = SEH_useSavedPlayerDirectory;
+
 function SEH_initPlayers() {
   /* ======================================================
      ROUTE CONTROLLER: players
@@ -2312,7 +2333,8 @@ function SEH_initPlayers() {
       filtered: [],
       page: 1,
       showAll: false,
-      ranking: SEH_buildRankingLookup([])
+      ranking: SEH_buildRankingLookup([]),
+      snapshot: SEH_useSavedPlayerDirectory()
     };
   
     const APP_BUILD = "2026-08-30-v1266-five-column-player-grid";
@@ -2510,6 +2532,7 @@ function SEH_initPlayers() {
     }
 
     async function fetchDirectory() {
+      if (state.snapshot) return SEH_loadSavedPlayerDirectory();
       // Historiken behålls, men aktuell status kommer från den delade statusmotorn:
       // aktivt lagbygge/pågående turnering -> lag,
       // aktiv FA-lista -> Free Agent,
@@ -2601,9 +2624,12 @@ function SEH_initPlayers() {
           ? (clean(row.current_team_name) || "Aktuellt lag")
           : currentStatus === "free_agent"
             ? "Free Agent"
-            : "Inget aktuellt lag";
+            : currentStatus === "unknown"
+              ? (clean(row.latest_team) ? "Senast: " + clean(row.latest_team) : "Lagstatus okänd")
+              : "Inget aktuellt lag";
   
       return {
+        snapshotRoute: clean(row.snapshot_route),
         key: clean(row.player_key),
         sportsGamerId,
         name: clean(row.display_gamertag) || "Okänd spelare",
@@ -2690,7 +2716,7 @@ function SEH_initPlayers() {
       elements.overviewPlayers.textContent = state.players.length.toLocaleString("sv-SE");
       elements.overviewGoalies.textContent = goalies.toLocaleString("sv-SE");
       elements.overviewSkaters.textContent = (state.players.length - goalies).toLocaleString("sv-SE");
-      if (elements.overviewRanked) elements.overviewRanked.textContent = ranked.toLocaleString("sv-SE");
+      if (elements.overviewRanked) elements.overviewRanked.textContent = state.snapshot ? "–" : ranked.toLocaleString("sv-SE");
     }
   
     function statLine(player) {
@@ -2732,7 +2758,7 @@ function SEH_initPlayers() {
 
       const link = document.createElement("a");
       link.className = "players-card players-card-v122";
-      link.href = SEH_playerProfileUrl(player.key, player.name);
+      link.href = player.snapshotRoute ? "#/spelare/" + encodeURIComponent(player.snapshotRoute) : SEH_playerProfileUrl(player.key, player.name);
       link.innerHTML = `
         <span class="players-card__team-watermark-v1265" aria-hidden="true"></span>
         <div class="players-card__top-v1266">
@@ -2938,27 +2964,36 @@ function SEH_initPlayers() {
     }
   
     async function load() {
-      if (!validConfig()) {
+      if (!state.snapshot && !validConfig()) {
         elements.result.textContent = "Supabase-inställningarna saknas i config.js.";
         return;
       }
   
       const startedAt = performance.now();
       try {
-        const [rows, winter] = await Promise.all([fetchDirectory(), SEH_fetchWinterRosters().catch(() => null)]);
+        const [rows, winter] = await Promise.all([fetchDirectory(), state.snapshot ? Promise.resolve(null) : SEH_fetchWinterRosters().catch(() => null)]);
         const memberships = SEH_winterPlayerTeams(winter);
         state.players = rows
           .map(normalizePlayer)
           .filter((player) =>
             player.key && ["SE", "SWE"].includes(player.country)
           )
-          .map((player) => SEH_applyDirectoryWinterClub(player, winter, memberships));
+          .map((player) => state.snapshot ? player : SEH_applyDirectoryWinterClub(player, winter, memberships));
+        if (state.snapshot) {
+          for (const option of elements.sort.options) {
+            if (["ranking","average-ranking"].includes(option.value)) { option.disabled = true; option.textContent += " (ej tillgänglig)"; }
+          }
+          if (["ranking","average-ranking"].includes(elements.sort.value)) elements.sort.value = "games";
+          const tags = document.querySelectorAll(".players-hero__tags span");
+          if (tags[0]) tags[0].textContent = "SPARAD STATISTIK";
+          if (tags[1]) tags[1].textContent = "RP EJ TILLGÄNGLIG";
+        }
         buildDivisionFilter();
         applyRouteFilters();
         updateOverview();
         render();
 
-        void SEH_loadPlayerRanking()
+        if (!state.snapshot) void SEH_loadPlayerRanking()
           .then((lookup) => {
             state.ranking = lookup;
             updateOverview();
@@ -2973,7 +3008,7 @@ function SEH_initPlayers() {
         );
       } catch (error) {
         elements.result.textContent =
-          `Spelarregistret kunde inte laddas: ${error.message} Kör SQL/04_optimera_spelarregister_v7.sql i Supabase.`;
+          `Spelarregistret kunde inte laddas: ${error.message}`;
       }
     }
   
