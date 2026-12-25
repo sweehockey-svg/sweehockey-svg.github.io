@@ -11975,15 +11975,17 @@ function SEH_initTeam() {
       }
   
       try {
-        const usePilot = teamId === 33 && new URLSearchParams(location.search).get("historySource") !== "supabase";
+        const usePilot = new URLSearchParams(location.search).get("historySource") !== "supabase";
         let pilot = null;
         if (usePilot) {
-          const response = await fetch("/data/team-profile-desktop-pilot-33-v1.json");
-          if (!response.ok) throw new Error("Lagprofilens sparade data kunde inte hämtas.");
-          pilot = await response.json();
-          if (pilot.version !== 1 || pilot.team_id !== teamId ||
-              !["team","tournaments","players","counts"].every(key => Array.isArray(pilot.rows?.[key])) ||
-              pilot.rows.team[0]?.team_id !== teamId) throw new Error("Ogiltig sparad lagprofil.");
+          const response = await fetch(`/data/team-profiles-v1/${Math.floor(teamId / 32)}/${teamId}.json`);
+          if (response.status !== 404) {
+            if (!response.ok) throw new Error("Lagprofilens sparade data kunde inte hämtas.");
+            pilot = await response.json();
+            if (pilot.version !== 1 || pilot.team_id !== teamId ||
+                !["team","tournaments","players","counts"].every(key => Array.isArray(pilot.rows?.[key])) ||
+                pilot.rows.team[0]?.team_id !== teamId) throw new Error("Ogiltig sparad lagprofil.");
+          }
         }
         const team = pilot ? normalizeTeam(pilot.rows.team[0]) : await fetchTeam(teamId);
   
@@ -12002,7 +12004,7 @@ function SEH_initTeam() {
           currentSclPlayers,
           winter
         ] = pilot ? [
-          dedupeTeamTournaments(pilot.rows.tournaments.map(normalizeTournament)),
+          dedupeTeamTournaments(pilot.rows.tournaments.map(row => normalizeTournament({...row, name_used_in_tournament: row.tournament_team_name || row.name_used_in_tournament || row.current_name}))),
           pilot.rows.players.map(normalizeAllTimePlayer),
           new Map(pilot.rows.counts.map(row => [Number(row.league_id),number(row.player_count)])),
           [], [], [], null
@@ -12068,7 +12070,7 @@ function SEH_initTeam() {
         if (pilot) {
           const note = document.createElement("p");
           note.dataset.teamProfilePilot = "true";
-          note.textContent = "Sparad lagstatistik från GitHub. Aktuell trupp, kaptener och nya spelarbildsändringar uppdateras inte i testläget.";
+          note.textContent = "Sparad lagstatistik från GitHub. Aktuell trupp, kaptener och spelarbildsändringar ingår ännu inte i denna export.";
           note.style.cssText = "padding:12px;margin:12px 0;color:inherit;background:rgba(127,127,127,.12);";
           elements.teamPage.prepend(note);
         }
