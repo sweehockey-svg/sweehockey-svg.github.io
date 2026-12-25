@@ -18596,6 +18596,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     if(!row)return '';
     const sportsGamer=String(row.sports_gamer_player_url||'').trim();
     const id=sportsGamer.match(/\/players\/(\d+)(?:\/|$|[?#])/i)?.[1]||'';
+    if(row.approved_image_url)return String(row.approved_image_url);
     const raw=String(row.photo||row.player_image||'').trim();
     if(!id&&sehV760PhotoIsMissing(raw))return '';
     return sehWebAppPlayerImage(raw,id);
@@ -18605,6 +18606,14 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     const found=new Map();
     const cached=[...(Array.isArray(sehZeroPlayer?.all)?sehZeroPlayer.all:[]),...(Array.isArray(window.__SEH_PLAYER_DIRECTORY_ROWS__)?window.__SEH_PLAYER_DIRECTORY_ROWS__:[])];
     cached.forEach(row=>{const key=String(row?.key||row?.player_key||'').trim();if(key&&!found.has(key))found.set(key,row);});
+    if(window.SEH_useSavedBuildData?.()){
+      const wanted=new Set(keys);
+      const saved=await window.SEH_savedBuildPlayerCards().catch(()=>[]);
+      for(const row of saved){
+        if(wanted.has(row.player_key)&&(!found.has(row.player_key)||!sehV760DirectoryPhoto(found.get(row.player_key))))found.set(row.player_key,row);
+      }
+      return found;
+    }
     const missing=keys.filter(key=>!found.has(key));
     for(let offset=0;offset<missing.length;offset+=80){
       const batch=missing.slice(offset,offset+80);
@@ -18651,7 +18660,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
         const linkedPlayer=dashboard?.player||{};
         let currentStatus=null;
         if(window.SEH_currentPlayerStatus?.get){
-          currentStatus=await window.SEH_currentPlayerStatus.get(account.playerKey);
+          currentStatus=window.SEH_useSavedBuildData?.()?await window.SEH_currentPlayerStatus.getSaved(account.playerKey):await window.SEH_currentPlayerStatus.get(account.playerKey);
         }
         if(currentStatus){
           linkedPlayer.current_status=currentStatus.kind;

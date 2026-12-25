@@ -18754,12 +18754,19 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       : [];
 
     let submittedArticles = [];
+    let fetchedLiveNews=false;
+    const mapPublishedArticle=(row)=>({
+      url: row.slug, title:row.title, excerpt:row.excerpt, tag:row.tag||"Nyhet",author:row.author_name||"Svensk eHockey",
+      date:String(row.published_at||row.created_at||"").slice(0,10),heroImage:row.desktop_image_url||"",heroImageMobile:row.mobile_image_url||"",
+      heroImageAlt:row.image_alt||row.title,body:Array.isArray(row.body)?row.body:String(row.body||"").split(/\n\s*\n/).filter(Boolean),
+      inlineImages:Array.isArray(row.inline_images)?row.inline_images:[],sections:Array.isArray(row.sections)?row.sections:[]
+    });
     try {
       const config = window.SEH_CONFIG || window.EHOCKEY_CONFIG || window.APP_CONFIG || window.config || {};
       const supabaseUrl = config.supabaseUrl || config.SUPABASE_URL || "";
       const supabaseKey = config.supabasePublishableKey || config.supabaseAnonKey || config.SUPABASE_ANON_KEY || config.SUPABASE_PUBLISHABLE_KEY || "";
       if (supabaseUrl && supabaseKey) {
-        const endpoint = `${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/seh_news_articles?status=eq.published&select=*&order=published_at.desc.nullslast,created_at.desc`;
+        const endpoint = `${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/seh_news_articles?status=eq.published&select=slug,title,excerpt,tag,author_name,published_at,created_at,desktop_image_url,mobile_image_url,image_alt,body,inline_images,sections&order=published_at.desc.nullslast,created_at.desc`;
         const headers = { apikey: supabaseKey };
         // Äldre anon-nycklar är JWT:er och kan användas som Bearer-token.
         // Nya sb_publishable_-nycklar ska däremot bara skickas som apikey.
@@ -18767,6 +18774,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
         const response = await fetch(endpoint, { headers });
         if (response.ok) {
           const rows = await response.json();
+          fetchedLiveNews=true;
           submittedArticles = rows.map((row) => ({
             url: row.slug,
             title: row.title,
@@ -18789,6 +18797,15 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       console.warn("Kunde inte hämta publicerade skribentnyheter", error);
     }
 
+    if(!fetchedLiveNews&&new URLSearchParams(location.search).get("historySource")!=="supabase"){
+      try{
+        const response=await fetch("/data/search-v1/news-public.json");
+        if(!response.ok)throw Error("Sparade nyheter: HTTP "+response.status);
+        const snapshot=await response.json();
+        if(snapshot.version!==1||!Array.isArray(snapshot.rows))throw Error("Ogiltiga sparade nyheter");
+        submittedArticles=snapshot.rows.map(row=>({...mapPublishedArticle(row),savedCopy:true}));
+      }catch(error){console.warn("Sparade publicerade nyheter saknas",error);}
+    }
     const articles = [...submittedArticles, ...staticArticles]
       .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
 
@@ -19025,6 +19042,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
           <header class="news-article-header">
             <div class="news-card__meta"><span>${escapeHtml(article.tag || "Nyhet")}</span><time datetime="${escapeHtml(article.date)}">${escapeHtml(formatDate(article.date))}</time><b>${escapeHtml(article.author || "Svensk eHockey")}</b></div>
             <h1>${escapeHtml(article.title)}</h1>
+            ${article.savedCopy?'<p class="directory-kicker">Sparad publicerad artikel · ej liveverifierad</p>':""}
           </header>
           ${hero}
           <div class="news-article-body">
@@ -19091,7 +19109,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       });
 
       renderTags();
-      if (resultText) resultText.textContent = `${rows.length} av ${articles.length} nyheter`;
+      if (resultText) resultText.textContent = `${rows.length} av ${articles.length} nyheter${submittedArticles.some(a=>a.savedCopy)?" · sparade nyheter":""}`;
       if (!rows.length) {
         featuredHost.innerHTML = "";
         gridHost.innerHTML = `<div class="news-empty">Inga nyheter matchade sökningen.</div>`;

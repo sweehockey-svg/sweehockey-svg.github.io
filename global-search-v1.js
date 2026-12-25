@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "2026-09-20-v6";
+  var VERSION = "2026-12-26-github";
   var state = {
     open: false,
     data: null,
@@ -88,12 +88,27 @@
       .replace(/^-|-$/g, "");
   }
 
+  function useSaved(){return new URLSearchParams(location.search).get("historySource")!=="supabase";}
+  var publicCatalogPromise;
+  function loadPublicCatalog(){
+    if(!publicCatalogPromise)publicCatalogPromise=fetch("/data/search-v1/catalog.json").then(function(r){if(!r.ok)throw Error("Sparad sökkatalog: HTTP "+r.status);return r.json();}).then(function(data){if(data.version!==1||!Array.isArray(data.leagues)||!Array.isArray(data.news)||!Array.isArray(data.competitionStates))throw Error("Ogiltig sökkatalog");return data;}).catch(function(e){publicCatalogPromise=null;throw e;});
+    return publicCatalogPromise;
+  }
+  window.SEH_loadPublicSearchMeta=loadPublicCatalog;
+  function loadSavedTeams(){
+    return fetch("/data/player-profiles-v1/team-index.json").then(function(r){if(!r.ok)throw Error("Sparad lagkatalog: HTTP "+r.status);return r.json();}).then(function(rows){if(!Array.isArray(rows))throw Error("Ogiltig lagkatalog");return rows;});
+  }
   function loadData() {
     if (state.data) return Promise.resolve(state.data);
     if (state.loadPromise) return state.loadPromise;
 
     var staticNews = Array.isArray(window.SEH_NEWS_ARTICLES) ? window.SEH_NEWS_ARTICLES : [];
-    state.loadPromise = Promise.allSettled([
+    var sources=useSaved()?[
+      window.SEH_loadSavedPlayerDirectory(),
+      loadSavedTeams(),
+      loadPublicCatalog().then(function(data){return data.leagues;}),
+      loadPublicCatalog().then(function(data){return data.news;})
+    ]:[
       fetchRows("app_player_directory_cache", {
         select: "player_key,display_gamertag,primary_position,latest_team,latest_season,player_image,sports_gamer_player_url",
         order: "display_gamertag.asc"
@@ -111,13 +126,15 @@
         select: "slug,title,excerpt,tag,published_at",
         order: "published_at.desc.nullslast,created_at.desc"
       })
-    ]).then(async function (settled) {
+    ];
+    state.loadPromise = Promise.allSettled(sources).then(async function (settled) {
+      if(useSaved()&&settled.some(function(r){return r.status!=="fulfilled";}))throw Error("Sparad sökkatalog kunde inte laddas.");
       var players = settled[0].status === "fulfilled" ? settled[0].value : [];
       var teams = settled[1].status === "fulfilled" ? settled[1].value : [];
 
       if (window.SEH_currentPlayerStatus?.decorateRows && players.length) {
         try {
-          players = await window.SEH_currentPlayerStatus.decorateRows(players);
+          players = useSaved()?await window.SEH_currentPlayerStatus.decorateSavedRows(players):await window.SEH_currentPlayerStatus.decorateRows(players);
         } catch (error) {
           console.warn("Global sökning: aktuell spelarstatus kunde inte läggas till.", error);
         }
@@ -180,6 +197,7 @@
   }
 
   function playerImageUrl(row) {
+    if(row?.approved_image_url)return clean(row.approved_image_url);
     var sportsGamerId = clean(row && row.sports_gamer_player_url).match(/\/players\/(\d+)/i);
     var fallbackId = sportsGamerId ? sportsGamerId[1] : "";
     try {
@@ -249,7 +267,7 @@
       '</span>';
     }
     return '<span class="seh-global-search__player-status is-no-team">' +
-      '<b>–</b><em>Inget aktuellt lag</em>' +
+      '<b>–</b><em>'+(row.statusKind==="no_team"?"Inget aktuellt lag":"Lagstatus okänd")+'</em>' +
     '</span>';
   }
 
@@ -288,11 +306,11 @@
         meta: [clean(row.primary_position), clean(row.latest_season)].filter(Boolean).join(" · "),
         href: "#/spelare/" + encodeURIComponent(clean(row.player_key || primary)),
         image: playerImageUrl(row),
-        statusKind: clean(row.current_status) || (clean(row.current_team_name) ? "team" : "no_team"),
+        statusKind: clean(row.current_status) || (clean(row.current_team_name) ? "team" : "unknown"),
         currentTeam:
           clean(row.current_status) === "free_agent"
             ? "Free Agent"
-            : clean(row.current_team_name) || "Inget aktuellt lag",
+            : clean(row.current_team_name) || (row.current_status==="no_team"?"Inget aktuellt lag":"Lagstatus okänd"),
         currentTeamLogo: clean(row.current_team_logo),
         currentTeamId: clean(row.current_team_id)
       });
@@ -450,7 +468,7 @@
     }).join("");
     hydrateTeamLogos(host);
     hydratePlayerStatusLogos(host);
-    status.textContent = state.results.length + ' träffar på "' + query + '"';
+    status.textContent = state.results.length + ' träffar på "' + query + '"' + (useSaved()?" · sparat sökindex":"");
     syncSelection();
   }
 

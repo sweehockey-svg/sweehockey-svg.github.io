@@ -305,10 +305,10 @@
     const division = String(currentStatus?.division || '').trim();
     const sourceTeamId = hasCurrentTeam ? Number(currentStatus?.teamId) || 0 : 0;
     const isFreeAgent = currentStatus?.kind === 'free_agent';
-    const currentTeamText = hasCurrentTeam ? teamName : isFreeAgent ? 'Free Agent' : 'Inget aktuellt lag';
+    const currentTeamText = hasCurrentTeam ? teamName : isFreeAgent ? 'Free Agent' : currentStatus?.kind==='no_team'?'Inget aktuellt lag':'Lagstatus okänd';
     const currentTeamMeta = hasCurrentTeam
       ? currentStatus.label || [division, 'Aktuellt lagbygge'].filter(Boolean).join(' · ')
-      : isFreeAgent ? 'På Free Agent-listan' : 'Inte i Winter eller Lagbygge';
+      : isFreeAgent ? 'På Free Agent-listan' : currentStatus?.kind==='no_team'?'Inte i Winter eller Lagbygge':'Ingen verifierad aktuell lagstatus i underlaget';
     const teamLogoPrimary = hasCurrentTeam ? String(currentStatus?.logoName || '').trim() : '';
     const profileUrl = playerHref(account.playerKey, playerName);
     const competitionMeta = desktopCompetitionMeta();
@@ -357,7 +357,7 @@
           : '') +
         '<div class="seh-dfy__head">' +
           '<div><small>PERSONLIGT</small><h2>För dig</h2></div>' +
-          '<span>LIVE</span>' +
+          '<span>'+ (window.SEH_useSavedBuildData?.()?'SPARAD STATUS':'LIVE') +'</span>' +
         '</div>' +
         '<div class="seh-dfy__identity">' +
           '<a class="seh-dfy__avatar" href="' + esc(profileUrl) + '" aria-label="Öppna ' + esc(playerName) + '">' +
@@ -435,13 +435,14 @@
         return;
       }
 
+      const useSaved=window.SEH_useSavedBuildData?.();
       const [phaseResult, dashboardResult, directoryResult, playerEventsResult] = await Promise.all([
-        sb.from('seh_app_competition_states')
+        useSaved ? window.SEH_loadPublicSearchMeta().then(data=>({data:data.competitionStates,error:null})).catch(error=>({data:[],error})) : sb.from('seh_app_competition_states')
           .select('competition_key,display_name,phase,route_hash')
           .eq('competition_key', COMPETITION_KEY)
           .limit(1),
         sb.rpc('seh_get_my_player_dashboard'),
-        sb.from('app_player_directory_cache')
+        useSaved ? window.SEH_savedBuildPlayerCards().then(rows=>({data:rows.filter(r=>r.player_key===account.playerKey),error:null})).catch(error=>({data:[],error})) : sb.from('app_player_directory_cache')
           .select('player_key,display_gamertag,player_image,sports_gamer_player_url,primary_position,latest_team,latest_season')
           .eq('player_key', account.playerKey)
           .limit(1),
@@ -487,7 +488,7 @@
               .limit(1)
           : Promise.resolve({ data: [], error: null }),
         window.SEH_currentPlayerStatus?.get
-          ? window.SEH_currentPlayerStatus.get(account.playerKey)
+          ? (useSaved?window.SEH_currentPlayerStatus.getSaved(account.playerKey):window.SEH_currentPlayerStatus.get(account.playerKey))
           : Promise.resolve(null)
       ]);
 
