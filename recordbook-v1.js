@@ -83,7 +83,7 @@
   function num(v){const n=Number(v);return Number.isFinite(n)?n:0;}
   function fmt(v){return Math.round(num(v)).toLocaleString('sv-SE');}
   function playerPhoto(row){const raw=String(row?.player_image||''),id=String(row?.sports_gamer_player_url||'').match(/\/players\/(\d+)/i)?.[1]||'';try{return window.SEH_playerImageUrl?.(raw,id)||raw;}catch(_){return raw;}}
-  function playerHref(row){try{return window.SEH_playerProfileUrl?.(row.player_key,row.display_gamertag)||'#/spelare';}catch(_){return '#/spelare';}}
+  function playerHref(row){if(useSavedRecords()&&row.snapshot_profile===true&&/^[a-f0-9]{32,64}$/i.test(row.player_key||''))return '#/spelare/'+encodeURIComponent(row.player_key);if(useSavedRecords()&&/^https:\/\/sportsgamer\.gg\/players\/\d+\/?$/i.test(row.sports_gamer_player_url||''))return row.sports_gamer_player_url;try{return window.SEH_playerProfileUrl?.(row.player_key,row.display_gamertag)||'#/spelare';}catch(_){return '#/spelare';}}
   function teamLogo(row){try{return window.SEH_teamLogoCandidates?.([row.logo_url,row.logo_path],row.current_name)?.[0]||'';}catch(_){return '';}}
   function currentPlayerTeam(row){
     const kind=String(row?.current_status||'').trim();
@@ -94,6 +94,7 @@
       return {name:teamName,logo,kind:'team'};
     }
     if(kind==='free_agent')return {name:'Free Agent',logo:'',kind:'free_agent'};
+    if(kind==='unknown'||useSavedRecords()&&!kind)return {name:'Lagstatus okänd',logo:'',kind:'unknown'};
     return {name:'Inget aktuellt lag',logo:'',kind:'no_team'};
   }
 
@@ -181,6 +182,15 @@
     return Array.isArray(r.data)?r.data:[];
   }
 
+  const savedRecords = new Map();
+  function useSavedRecords(){return new URLSearchParams(location.search).get('historySource')!=='supabase';}
+  async function savedRecordRows(type,competition,dataset){
+    const file=type+'-'+competition+'-'+dataset;
+    if(!/^(players|teams)-(ALL|ECL|SCL|SEC|SM|ITHL|LGEL)-(career|match|fun|dim)$/.test(file))throw Error('Ogiltigt rekordfilter');
+    if(!savedRecords.has(file))savedRecords.set(file,fetch('/data/recordbook-v1/'+file+'.json').then(r=>{if(!r.ok)throw Error('Sparade rekord: HTTP '+r.status);return r.json();}).then(data=>{if(data.version!==1||data.dataset!==file||!Array.isArray(data.rows))throw Error('Ogiltiga sparade rekord');return data.rows;}).catch(e=>{savedRecords.delete(file);throw e;}));
+    return savedRecords.get(file);
+  }
+
   async function rows(type,competition,metric){
     const matchMode=type==='players'&&MATCH_METRICS.has(metric);
     const funMode=type==='players'&&FUN_METRICS.has(metric);
@@ -188,6 +198,21 @@
     const matchDataset=dimMode?'dim':(funMode?'fun':(metric==='fastest_goal_seconds'?'fastest':(matchMode?'match':'career')));
     const key=`${type}|${competition}|${matchDataset}`;
     if(cache.has(key))return cache.get(key);
+    if(useSavedRecords()){
+      const promise=(async()=>{
+        if(type==='teams')return savedRecordRows(type,competition,'career');
+        if(funMode)return savedRecordRows('players','ALL','fun');
+        if(dimMode)return savedRecordRows('players','ECL','dim');
+        if(!matchMode)return savedRecordRows('players',competition,'career');
+        if(competition==='ALL'){
+          const competitions=metric==='fastest_goal_seconds'?['ECL','SCL']:['ECL','SCL','SEC','ITHL','LGEL'];
+          return mergeMatchRows(...await Promise.all(competitions.map(c=>savedRecordRows('players',c,'match'))));
+        }
+        return savedRecordRows('players',competition,'match');
+      })();
+      cache.set(key,promise);
+      try{return await promise;}catch(e){cache.delete(key);throw e;}
+    }
     const sb=getClient();if(!sb)throw new Error('Supabase saknas');
 
     const promise=(async()=>{
@@ -563,10 +588,10 @@
           });
         }catch(_){}
       }
-      if(state.type==='players'&&window.SEH_currentPlayerStatus?.decorateRows){
-        try{podiumRows=await window.SEH_currentPlayerStatus.decorateRows(podiumRows);}catch(_){}
+      if(state.type==='players'&&window.SEH_currentPlayerStatus){
+        try{const method=useSavedRecords()?'decorateSavedRows':'decorateRows';if(window.SEH_currentPlayerStatus[method])podiumRows=await window.SEH_currentPlayerStatus[method](podiumRows);}catch(_){}
       }
-      status.textContent=`${state.competition==='ALL'?'Alla registrerade tävlingar':state.competition} · Topp ${top.length} · ${metric[1]}${statusSuffix(metric[0])}`;
+      status.textContent=`${state.competition==='ALL'?'Alla registrerade tävlingar':state.competition} · Topp ${top.length} · ${metric[1]}${statusSuffix(metric[0])}${useSavedRecords()?' · sparad statistik':''}`;
       if(podium)podium.innerHTML=podiumRows.map(podiumCard).join('');
       list.innerHTML=top.length
         ? remaining.map((row,index)=>entity(row,index,3)).join('')

@@ -35,12 +35,33 @@
     const q=raw.includes('?')?raw.slice(raw.indexOf('?')+1):'';
     return new URLSearchParams(q);
   }
+  const snapshots=new Map(),mateShards=new Map();
+  let snapshotIndex=null;
+  function useSaved(){return new URLSearchParams(location.search).get('historySource')!=='supabase';}
+  async function readJson(path){const r=await fetch(path);if(!r.ok)throw Error('Sparad statistik: HTTP '+r.status);return r.json();}
+  function savedSnapshot(key){
+    if(!snapshots.has(key))snapshots.set(key,readJson('/data/player-profiles-v1/'+key.slice(0,2)+'/'+key+'.json').then(data=>{if(data.version!==1||data.player_key!==key||!Array.isArray(data.directory)||!Array.isArray(data.history))throw Error('Ogiltig sparad profil');return data;}).catch(e=>{snapshots.delete(key);throw e;}));
+    return snapshots.get(key);
+  }
+  async function savedMates(key){
+    const prefix=key[0];
+    if(!mateShards.has(prefix))mateShards.set(prefix,readJson('/data/player-teammates-v1/'+prefix+'.json').then(data=>{if(data.version!==1||!data.players)throw Error('Ogiltig lagkamratdata');return data.players;}).catch(e=>{mateShards.delete(prefix);throw e;}));
+    const data=await mateShards.get(prefix);
+    if(!Object.prototype.hasOwnProperty.call(data,key))throw Error('Lagkamratdata saknas');
+    return data[key];
+  }
   async function resolvePlayerKey(){
     const hinted=String(routeQuery().get('pk')||'').trim();
-    if(/^[a-f0-9]{40,}$/i.test(hinted))return hinted;
+    if(/^[a-f0-9]{32,64}$/i.test(hinted))return hinted;
     const raw=String(location.hash||'').match(/^#\/spelare\/([^?]+)/i)?.[1]||'';
     let value='';try{value=decodeURIComponent(raw);}catch(_){value=raw;}
-    if(/^[a-f0-9]{40,}$/i.test(value))return value;
+    if(/^[a-f0-9]{32,64}$/i.test(value))return value;
+    if(useSaved()){
+      if(!snapshotIndex)snapshotIndex=readJson('/data/player-profiles-v1/index.json').catch(e=>{snapshotIndex=null;throw e;});
+      const index=await snapshotIndex;
+      const slug=value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+      return String(index.players?.[slug]||index.players?.[slug.replace(/-/g,'')]||'');
+    }
     const name=String(document.querySelector('#playerName')?.textContent||'').trim();
     if(!name)return '';
     const cacheKey=`${String(location.hash||'')}|${name.toLocaleLowerCase('sv-SE')}`;
@@ -117,7 +138,7 @@
     try{if(typeof window.SEH_playerImageUrl==='function')return window.SEH_playerImageUrl(raw,id)||'';}catch(_){}
     return raw;
   }
-  function playerHref(key,name){try{if(typeof window.SEH_playerProfileUrl==='function')return String(window.SEH_playerProfileUrl(key,name)||'').trim();}catch(_){}return '';}
+  function playerHref(key,name){if(useSaved()&&/^[a-f0-9]{32,64}$/i.test(key))return '#/spelare/'+encodeURIComponent(key);try{if(typeof window.SEH_playerProfileUrl==='function')return String(window.SEH_playerProfileUrl(key,name)||'').trim();}catch(_){}return '';}
   function canonicalTeam(v){return String(v||'').replace(/\s+/g,' ').trim();}
   async function localProfileKeys(rows,sb){
     const keys=[...new Set((Array.isArray(rows)?rows:[]).map(row=>String(row?.teammate_key||'').trim()).filter(Boolean))];
@@ -155,6 +176,21 @@
     const myToken=++token;
     try{
       const key=await resolvePlayerKey();if(myToken!==token||String(location.hash||'')!==route||!key)return;
+      if(useSaved()){
+        const profile=await savedSnapshot(key);
+        if(myToken!==token||String(location.hash||'')!==route)return;
+        const row=profile.directory[0];
+        const eclRows=profile.history.map(h=>({...h,competition_name:h.competition_code||h.competition_name}));
+        hosts.milestones.innerHTML=row?milestoneMarkup(row,summarizeEcl(eclRows)):'<div class="seh-public-extra-loading">Ingen registrerad karriärdata för milstolpar ännu.</div>';
+        hosts.milestones.dataset.ready='1';
+        let mateRows=null;
+        try{mateRows=await savedMates(key);}catch(e){console.warn('Sparade lagkamrater saknas',e);}
+        if(myToken!==token||String(location.hash||'')!==route)return;
+        const localKeys=new Set((mateRows||[]).filter(r=>r.snapshot_profile).map(r=>r.teammate_key));
+        hosts.teammates.innerHTML=mateRows===null?'<div class="seh-public-extra-loading">Sparad lagkamratdata saknas just nu.</div>':mateRows.length?teammateMarkup(mateRows,localKeys):'<div class="seh-public-extra-loading">Inga registrerade lagkamrater att visa ännu.</div>';
+        hosts.teammates.dataset.ready='1';
+        loadedRoute=route;ensureHosts();return;
+      }
       const sb=getClient();if(!sb)throw new Error('Supabase saknas');
       const [career,ecl,mates]=await Promise.all([
         sb.from('app_player_directory_cache').select('player_key,career_games,total_skater_games,total_goalie_games,total_points,total_goalie_saves,tournament_count,club_count').eq('player_key',key).limit(1),
