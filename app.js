@@ -6762,6 +6762,7 @@ function SEH_initPlayer() {
       document.title = `${currentName} – Svensk eHockey`;
       setPlayerFlag(latest.country);
       elements.playerName.textContent = currentName;
+      if (playerSnapshot?.approved_image_url) latest.approvedImageUrl = playerSnapshot.approved_image_url;
       setAvatar(latest);
 
       elements.playerLinks.replaceChildren();
@@ -6773,7 +6774,7 @@ function SEH_initPlayer() {
         link.rel = "noopener noreferrer";
         link.textContent = "Öppna SportsGamer-profil ↗";
         elements.playerLinks.append(link);
-        void SEH_addWinterTeamLink(elements.playerLinks, latest.externalUrl);
+        if (!playerSnapshot) void SEH_addWinterTeamLink(elements.playerLinks, latest.externalUrl);
       }
   
       const skaterGames = sum(rows, "skaterGames");
@@ -6806,8 +6807,11 @@ function SEH_initPlayer() {
         .filter(Boolean)
         .forEach((node) => node.replaceChildren());
       setPlayerHeroPalette(DEFAULT_HERO_PALETTE);
-      void hydratePlayerCurrentStatus(latest.playerKey, latest.sportsGamerPlayerId || sportsGamerIdFromUrl(latest.externalUrl));
-      void hydrateProfileRanking(latest.playerKey, currentName);
+      if (playerSnapshot) showSnapshotPlayerStatus(latestClub);
+      else {
+        void hydratePlayerCurrentStatus(latest.playerKey, latest.sportsGamerPlayerId || sportsGamerIdFromUrl(latest.externalUrl));
+        void hydrateProfileRanking(latest.playerKey, currentName);
+      }
 
       elements.playerMeta.textContent = [
         primaryRole,
@@ -6838,7 +6842,7 @@ function SEH_initPlayer() {
         competitions: competitionLine(rows),
         profileRows: rows
       });
-      void hydratePlayerSelfProfile(latest.playerKey);
+      if (!playerSnapshot) void hydratePlayerSelfProfile(latest.playerKey);
 
       elements.tournamentCount.textContent = formatInteger(tournamentCount, "0");
       elements.teamCount.textContent = formatInteger(clubCount, "0");
@@ -6993,6 +6997,7 @@ function SEH_initPlayer() {
       document.title = `${profile.name} – Svensk eHockey`;
       setPlayerFlag(profile.country);
       elements.playerName.textContent = profile.name;
+      if (playerSnapshot?.approved_image_url) profile.approvedImageUrl = playerSnapshot.approved_image_url;
       setAvatar(profile);
 
       const standaloneRole = roleLabel(totalSkaterGames, totalGoalieGames);
@@ -7002,8 +7007,11 @@ function SEH_initPlayer() {
         .filter(Boolean)
         .forEach((node) => node.replaceChildren());
       setPlayerHeroPalette(DEFAULT_HERO_PALETTE);
-      void hydratePlayerCurrentStatus(directoryRow.player_key, profile.sportsGamerPlayerId);
-      void hydrateProfileRanking(directoryRow.player_key, profile.name);
+      if (playerSnapshot) showSnapshotPlayerStatus(directoryRow);
+      else {
+        void hydratePlayerCurrentStatus(directoryRow.player_key, profile.sportsGamerPlayerId);
+        void hydrateProfileRanking(directoryRow.player_key, profile.name);
+      }
 
       elements.playerMeta.textContent = [
         standaloneRole,
@@ -7144,6 +7152,44 @@ function SEH_initPlayer() {
       elements.playerPage.hidden = true;
     }
   
+    let playerSnapshot = null;
+
+    async function loadPlayerSnapshot(routeValue, hint) {
+      if (new URLSearchParams(location.search).get("historySource") === "supabase") return null;
+      let key = hint || (SEH_isHashedPlayerKey(routeValue) ? routeValue : "");
+      try {
+        if (!key) {
+          const indexResponse = await fetch("/data/player-profiles-v1/index.json");
+          if (!indexResponse.ok) return null;
+          const index = await indexResponse.json();
+          if (index.version !== 1) return null;
+          key = index.players?.[SEH_playerSlug(routeValue)] || "";
+        }
+        if (!/^[a-f0-9]{32,128}$/i.test(key)) return null;
+        const response = await fetch(`/data/player-profiles-v1/${key.slice(0,2)}/${key}.json`);
+        if (!response.ok) return null;
+        const snapshot = await response.json();
+        if (snapshot.version !== 1 || snapshot.player_key !== key ||
+            !Array.isArray(snapshot.directory) || !snapshot.directory.length ||
+            !snapshot.directory.every(row => row.player_key === key) ||
+            !Array.isArray(snapshot.history)) return null;
+        return snapshot;
+      } catch (error) {
+        console.warn("Sparad spelarprofil kunde inte hämtas.",error);
+        return null;
+      }
+    }
+
+    function showSnapshotPlayerStatus(row) {
+      resetProfileRanking();
+      currentClubRequest++;
+      elements.playerCurrentTeam.textContent = row?.teamName || row?.teamCurrentName || row?.latest_team || "Aktuellt lag ej verifierat";
+      if (row?.teamName || row?.teamCurrentName || row?.latest_team) {
+        elements.playerCurrentTeam.title = "Senast registrerade klubb i sparad historik, inte verifierad aktuell trupp.";
+        renderProfileTeamBrand(row.teamName || row.teamCurrentName || row.latest_team);
+      }
+    }
+
     async function load() {
       const playerRouteValue = getPlayerKey();
       const playerKeyHint = getPlayerKeyHint();
@@ -7173,7 +7219,9 @@ function SEH_initPlayer() {
       }
   
       try {
-        if (!playerKeyHint) {
+        playerSnapshot = await loadPlayerSnapshot(playerRouteValue, playerKeyHint);
+        if (playerSnapshot) playerKey = playerSnapshot.player_key;
+        else if (!playerKeyHint) {
           // Äldre/delade profil-URL:er utan pk fungerar fortfarande. Även
           // slug-reserven läser nu den snabba katalogcachen.
           playerKey = await resolvePlayerRouteValue(playerRouteValue);
@@ -7181,7 +7229,7 @@ function SEH_initPlayer() {
 
         // Läs alltid den lilla spelarkatalograden först. Spelare med 0
         // turneringar ska inte starta någon historikfråga alls.
-        const directoryRows = await fetchDirectoryPlayer(playerKey);
+        const directoryRows = playerSnapshot ? playerSnapshot.directory : await fetchDirectoryPlayer(playerKey);
   
         if (!directoryRows.length) {
           throw new Error("Spelaren hittades inte.");
@@ -7236,7 +7284,7 @@ function SEH_initPlayer() {
           // Först används player_key. Efter en merge används SportsGamer-ID
           // automatiskt som reserv om katalogen och historikcachen har olika
           // player_key för samma verkliga spelare.
-          const historyRows = await fetchPlayerHistory(
+          const historyRows = playerSnapshot ? playerSnapshot.history : await fetchPlayerHistory(
             playerKey,
             directoryRow
           );
@@ -7249,7 +7297,7 @@ function SEH_initPlayer() {
               `Svensk eHockey ${APP_BUILD}: katalogen anger historik men det globala historik-RPC:t gav inga rader.`
             );
           } else {
-            const namedHistoryRows = await addLeagueDisplayNames(historyRows);
+            const namedHistoryRows = playerSnapshot ? historyRows : await addLeagueDisplayNames(historyRows);
             const canonicalDisplayName = String(directoryRow.display_gamertag || "").trim();
             const rows = dedupeHistoryRows(
               namedHistoryRows.map((row) => {
@@ -7268,15 +7316,40 @@ function SEH_initPlayer() {
              * Det här måste ske i själva load-flödet innan tabellen är klar,
              * annars blir rader utan team_id aldrig klickbara.
              */
-            const resolvedRows =
-              await resolveAndRenderHistoryTeamLinks(rows);
-
-            render(resolvedRows);
-            void enrichPlayerTeams(resolvedRows);
-            void enrichPlayerMerits(resolvedRows, directoryRow);
+            if (playerSnapshot) {
+              let teamRows = [];
+              try {
+                const response = await fetch("/data/player-profiles-v1/team-index.json");
+                if (response.ok) {
+                  const value = await response.json();
+                  if (Array.isArray(value)) teamRows = value;
+                }
+              } catch (error) {
+                console.warn("Sparad lagkatalog kunde inte hämtas.",error);
+              }
+              const resolvedRows = resolveHistoryRowsToLocalTeams(rows, teamRows);
+              render(resolvedRows);
+              renderPlayerTeams(resolvedRows, teamRows);
+              const merits=playerSnapshot.merits || {};
+              renderPlayerMerits(resolvedRows, merits.team || [], merits.personal || [], merits.national || [], merits.records || [], merits.dim || []);
+              if (currentBioContext) renderHistoryProfileBio({...currentBioContext,profileRows:resolvedRows,meritRows:merits.team || [],personalMeritRows:merits.personal || [],nationalTeamRows:merits.national || []});
+            } else {
+              const resolvedRows = await resolveAndRenderHistoryTeamLinks(rows);
+              render(resolvedRows);
+              void enrichPlayerTeams(resolvedRows);
+              void enrichPlayerMerits(resolvedRows, directoryRow);
+            }
           }
         }
   
+        elements.playerPage.querySelector("[data-player-snapshot-note]")?.remove();
+        if (playerSnapshot) {
+          const note = document.createElement("p");
+          note.dataset.playerSnapshotNote = "true";
+          note.textContent = "Spelarhistorik och meriter sparade på GitHub. Aktuell lagstatus, RP-ranking och egna profiländringar är ännu inte med i exporten.";
+          note.style.cssText = "padding:12px;margin:12px 0;background:rgba(127,127,127,.12);";
+          elements.playerPage.prepend(note);
+        }
         elements.playerPage.hidden = false;
       } catch (error) {
         showError(error);

@@ -8253,6 +8253,38 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     }
   }
 
+  const sehStaticPlayerPromises=new Map();
+  function sehLoadStaticPlayerSnapshot(routeValue){
+    if(new URLSearchParams(location.search).get('historySource')==='supabase')return Promise.resolve(null);
+    const routeKey=String(routeValue||'').trim();
+    const hashQuery=String(location.hash||'').split('?')[1]||'';
+    const pk=String(new URLSearchParams(hashQuery).get('pk')||'').trim();
+    const cacheKey=routeKey+'|'+pk;
+    if(sehStaticPlayerPromises.has(cacheKey))return sehStaticPlayerPromises.get(cacheKey);
+    const promise=(async()=>{
+      try{
+        let key=pk||(/^[a-f0-9]{32,128}$/i.test(routeKey)?routeKey:'');
+        if(!key){
+          const response=await fetch('/data/player-profiles-v1/index.json');
+          if(!response.ok)return null;
+          const index=await response.json();
+          const slug=routeKey.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('sv-SE').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+          if(index.version!==1)return null;
+          key=index.players?.[slug]||'';
+        }
+        if(!/^[a-f0-9]{32,128}$/i.test(key))return null;
+        const response=await fetch(`/data/player-profiles-v1/${key.slice(0,2)}/${key}.json`);
+        if(!response.ok)return null;
+        const snapshot=await response.json();
+        if(snapshot.version!==1||snapshot.player_key!==key||!Array.isArray(snapshot.directory)||!snapshot.directory.length||
+          !snapshot.directory.every(row=>row.player_key===key)||!Array.isArray(snapshot.history))return null;
+        return snapshot;
+      }catch(error){console.warn('Sparad spelarprofil kunde inte hämtas.',error);return null;}
+    })();
+    sehStaticPlayerPromises.set(cacheKey,promise);
+    return promise;
+  }
+
   function sehPrepareNativePlayerSource(){
     if(window.__SEH_DESKTOP_DEV__||route().kind!=='player')return false;
     const main=document.querySelector('main');
@@ -8266,12 +8298,25 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       loader.className='seh-team-native-direct-loader';
       loader.textContent='Laddar spelarprofil…';
       main.appendChild(loader);
-      loadZeroPlayerDirectory().then(()=>{
-        if(route().kind!=='player')return;
-        sehPrepareNativePlayerSource();
-        showFastPlayerProfilePreview();
-        scheduleAdaptiveContent(0);
-      }).catch(()=>{});
+      const routeAtStart=location.hash;
+      sehLoadStaticPlayerSnapshot(sehFastProfileRouteKey()).then(snapshot=>{
+        if(route().kind!=='player'||location.hash!==routeAtStart)return;
+        if(snapshot){
+          const row=snapshot.directory[0];
+          const data={href:routeAtStart,key:snapshot.player_key,name:row.display_gamertag,position:row.primary_position,
+            photo:snapshot.approved_image_url||row.player_image||'',latestTeam:row.latest_team||'',latestSeason:row.latest_season||'',
+            history:Array.isArray(row.competitions)?row.competitions.join(' · '):String(row.competitions||''),games:row.career_games};
+          sehRememberFastProfileNav(data,zeroTeamLogoUrl(data.latestTeam),null);
+          sehPrepareNativePlayerSource();
+          showFastPlayerProfilePreview();
+          scheduleAdaptiveContent(0);
+        }else loadZeroPlayerDirectory().then(()=>{
+          if(route().kind!=='player'||location.hash!==routeAtStart)return;
+          sehPrepareNativePlayerSource();
+          showFastPlayerProfilePreview();
+          scheduleAdaptiveContent(0);
+        }).catch(()=>{});
+      });
       return false;
     }
 
@@ -12324,7 +12369,8 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
 
     return (async()=>{
       try{
-        const rows=await sehFetchProfileMeritRows(
+        const snapshot=await sehLoadStaticPlayerSnapshot(identity.routeKey||sehFastProfileRouteKey());
+        const rows=snapshot?(snapshot.merits?.team||[]):await sehFetchProfileMeritRows(
           'ehockey_player_merits_cache_v1',
           'competition_code,season_label,division,team_name,placement,merit_type,sort_date',
           identity,
@@ -12366,7 +12412,8 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
 
     return (async()=>{
       try{
-        const rows=await sehFetchProfileMeritRows(
+        const snapshot=await sehLoadStaticPlayerSnapshot(identity.routeKey||sehFastProfileRouteKey());
+        const rows=snapshot?(snapshot.merits?.personal||[]):await sehFetchProfileMeritRows(
           'ehockey_player_personal_merits_cache_v1',
           'competition_code,season_label,league_name,division,merit_code,merit_label,display_merit_label,merit_value,merit_value_unit,tournament_label,merit_text,sort_date',
           identity,
@@ -12527,7 +12574,11 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
         );
         url.searchParams.set('limit','1000');
 
-        const response=await fetch(url.toString(),{
+        let response=null;
+        if(new URLSearchParams(location.search).get('historySource')!=='supabase'){
+          try{const saved=await fetch('/data/player-profiles-v1/team-index.json');if(saved.ok)response=saved;}catch(_){}
+        }
+        if(!response)response=await fetch(url.toString(),{
           headers:{apikey:publishableKey,Accept:'application/json'},
           cache:'no-store'
         });
@@ -12765,6 +12816,16 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     const publishableKey=String(cfg.supabasePublishableKey||'sb_publishable_-4cV-I1xCAAZrgdcGCljrQ_T7T0YC5z').trim();
 
     state.promise=(async()=>{
+      const snapshot=await sehLoadStaticPlayerSnapshot(identity.routeKey);
+      if(snapshot){
+        state.snapshot=snapshot;
+        state.rows=snapshot.history;
+        state.error=null;
+        state.version+=1;
+        state.promise=null;
+        setTimeout(()=>{try{scheduleAdaptiveContent(0);}catch(_){}},0);
+        return state.rows;
+      }
       const endpoint=`${supabaseUrl}/rest/v1/rpc/get_ehockey_player_history_cache_v26`;
       const payload={
         p_player_key:identity.explicitPlayerKey||identity.routeKey||null,
@@ -14586,7 +14647,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     if(!historyState)return state;
 
     const applyHistoryRows=rows=>{
-      state.rows=sehNationalTeamSummaryFromHistoryRows(rows);
+      state.rows=historyState.snapshot?.merits?.national||sehNationalTeamSummaryFromHistoryRows(rows);
       state.historyVersion=Number(historyState.version||0);
       state.error=null;
       return state.rows;
@@ -14935,7 +14996,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       main.querySelector('#playerCurrentTeam img')?.currentSrc||
       main.querySelector('#playerCurrentTeam img')?.src||
       zeroTeamLogoUrl(teamName);
-    const playerName=clean(nameEl.textContent||'Spelare');
+    const playerName=clean(directHistoryState?.snapshot?.directory?.[0]?.display_gamertag||nameEl.textContent||'Spelare');
     const allText=clean(main.innerText||'');
 
     const directSummary=directHistoryRows.length?sehDirectPlayerHistorySummary(directHistoryRows):null;
@@ -15063,7 +15124,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     stickyShell.className='seh-player-native-sticky-shell';
     root.appendChild(stickyShell);
 
-    const profilePng=sehDirectPlayerProfilePng(directHistoryRows,heroPhoto);
+    const profilePng=directHistoryState?.snapshot?.approved_image_url||sehDirectPlayerProfilePng(directHistoryRows,heroPhoto);
     const hero=document.createElement('section');
     hero.className='seh-player-native-hero';
     hero.innerHTML=`
@@ -15203,6 +15264,12 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       overviewGrid.appendChild(career);
     }
     overview.appendChild(overviewGrid);
+    if(directHistoryState?.snapshot){
+      const note=document.createElement('p');
+      note.className='seh-player-native-empty';
+      note.textContent='Sparad spelarhistorik och meriter från GitHub. Aktuell lagstatus, RP-ranking och egna profiländringar är ännu inte med i exporten.';
+      overview.appendChild(note);
+    }
 
     const stats=panelMap.get('stats');
 
