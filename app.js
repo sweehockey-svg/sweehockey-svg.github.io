@@ -2193,6 +2193,21 @@ function SEH_initHistory(options = {}) {
    ============================================================ */
 const SEH_PLAYER_RANKING_ENDPOINT = "https://oujqnvrczdavqbqaavuh.supabase.co/functions/v1/app-player-ranking?key=seh-player-ranking-2026-v1&v=11";
 let SEH_playerRankingPromise = null;
+let SEH_savedRankingRowsPromise = null;
+function SEH_loadSavedRankingRows() {
+  if (!SEH_savedRankingRowsPromise) {
+    SEH_savedRankingRowsPromise = fetch("/data/player-profiles-v1/ranking-se-v1.json")
+      .then(response => { if (!response.ok) throw Error("Sparad RP-ranking: HTTP " + response.status); return response.json(); })
+      .then(data => {
+        if (data.version !== 1 || !Array.isArray(data.rows) || !data.rows.length ||
+            data.rows.some(row => !/^[a-f0-9]{32,64}$/.test(row.player_key) || !Number.isFinite(Number(row.ranking_points)) || Number(row.overall_rank)<=0))
+          throw Error("Ogiltig sparad RP-ranking.");
+        return data.rows;
+      }).catch(error => { SEH_savedRankingRowsPromise=null; throw error; });
+  }
+  return SEH_savedRankingRowsPromise;
+}
+window.SEH_loadSavedRankingRows=SEH_loadSavedRankingRows;
 
 function SEH_rankingNameAliases(value) {
   const raw = String(value || "")
@@ -2230,6 +2245,7 @@ function SEH_buildRankingLookup(rows) {
 function SEH_findPlayerRanking(lookup, playerKey, displayName) {
   const key = String(playerKey || "").trim().toLocaleLowerCase("sv-SE");
   if (key && lookup?.byKey?.has(key)) return lookup.byKey.get(key);
+  if (key && SEH_useSavedPlayerDirectory()) return null;
   for (const alias of SEH_rankingNameAliases(displayName)) {
     if (lookup?.byName?.has(alias)) return lookup.byName.get(alias);
   }
@@ -2252,6 +2268,12 @@ async function SEH_loadPlayerRanking() {
   if (SEH_playerRankingPromise) return SEH_playerRankingPromise;
 
   SEH_playerRankingPromise = (async () => {
+    if (SEH_useSavedPlayerDirectory()) {
+      const rows = await SEH_loadSavedRankingRows();
+      const lookup = SEH_buildRankingLookup(rows);
+      window.__SEH_WEB_PLAYER_RANKING_LOOKUP__ = lookup;
+      return lookup;
+    }
     let lastError = null;
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
@@ -2334,6 +2356,7 @@ function SEH_initPlayers() {
       page: 1,
       showAll: false,
       ranking: SEH_buildRankingLookup([]),
+      rankingReady: false,
       snapshot: SEH_useSavedPlayerDirectory()
     };
   
@@ -2716,7 +2739,7 @@ function SEH_initPlayers() {
       elements.overviewPlayers.textContent = state.players.length.toLocaleString("sv-SE");
       elements.overviewGoalies.textContent = goalies.toLocaleString("sv-SE");
       elements.overviewSkaters.textContent = (state.players.length - goalies).toLocaleString("sv-SE");
-      if (elements.overviewRanked) elements.overviewRanked.textContent = state.snapshot ? "–" : ranked.toLocaleString("sv-SE");
+      if (elements.overviewRanked) elements.overviewRanked.textContent = state.rankingReady ? ranked.toLocaleString("sv-SE") : "–";
     }
   
     function statLine(player) {
@@ -2980,22 +3003,19 @@ function SEH_initPlayers() {
           )
           .map((player) => state.snapshot ? player : SEH_applyDirectoryWinterClub(player, winter, memberships));
         if (state.snapshot) {
-          for (const option of elements.sort.options) {
-            if (["ranking","average-ranking"].includes(option.value)) { option.disabled = true; option.textContent += " (ej tillgänglig)"; }
-          }
-          if (["ranking","average-ranking"].includes(elements.sort.value)) elements.sort.value = "games";
           const tags = document.querySelectorAll(".players-hero__tags span");
           if (tags[0]) tags[0].textContent = "SPARAD STATISTIK";
-          if (tags[1]) tags[1].textContent = "RP EJ TILLGÄNGLIG";
+          if (tags[1]) tags[1].textContent = "SPARAD RP & RANKING";
         }
         buildDivisionFilter();
         applyRouteFilters();
         updateOverview();
         render();
 
-        if (!state.snapshot) void SEH_loadPlayerRanking()
+        void SEH_loadPlayerRanking()
           .then((lookup) => {
             state.ranking = lookup;
+            state.rankingReady = true;
             updateOverview();
             render();
           })
@@ -7288,6 +7308,7 @@ function SEH_initPlayer() {
 
         if (
           friendlySlug &&
+          !(playerSnapshot && SEH_isHashedPlayerKey(playerRouteValue)) &&
           (
             !playerKeyHint ||
             SEH_isHashedPlayerKey(playerRouteValue) ||
@@ -7382,7 +7403,8 @@ function SEH_initPlayer() {
         if (playerSnapshot) {
           const note = document.createElement("p");
           note.dataset.playerSnapshotNote = "true";
-          note.textContent = "Spelarhistorik och meriter sparade på GitHub. Aktuell lagstatus, RP-ranking och egna profiländringar är ännu inte med i exporten.";
+          note.textContent = "Spelarhistorik, meriter och RP-ranking sparade på GitHub. Aktuell lagstatus och egna profiländringar är ännu inte med i exporten.";
+          void hydrateProfileRanking(playerSnapshot.player_key, directoryRow.display_gamertag);
           note.style.cssText = "padding:12px;margin:12px 0;background:rgba(127,127,127,.12);";
           elements.playerPage.prepend(note);
         }

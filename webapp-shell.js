@@ -7504,6 +7504,18 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
   }
 
   function loadRankingData(){
+    if(new URLSearchParams(location.search).get('historySource')!=='supabase'){
+      if(window.__SEH_SAVED_FULL_RANKING_LOOKUP__)return Promise.resolve(window.__SEH_SAVED_FULL_RANKING_LOOKUP__);
+      if(sehRankingPromise)return sehRankingPromise;
+      const load=window.SEH_loadSavedRankingRows||(()=>fetch('/data/player-profiles-v1/ranking-se-v1.json').then(r=>{if(!r.ok)throw Error('Sparad RP HTTP '+r.status);return r.json();}).then(data=>{if(data.version!==1||!Array.isArray(data.rows)||!data.rows.length)throw Error('Ogiltig sparad RP-ranking');return data.rows;}));
+      sehRankingPromise=load().then(rows=>{
+        const lookup=buildRankingLookup(rows);
+        window.__SEH_PLAYER_RANKING_ROWS__=rows;
+        window.__SEH_SAVED_FULL_RANKING_LOOKUP__=lookup;
+        return lookup;
+      }).catch(error=>{console.warn('Sparad RP-ranking kunde inte laddas',error);sehRankingPromise=null;return buildRankingLookup([]);});
+      return sehRankingPromise;
+    }
     if(window.__SEH_FULL_RANKING_LOOKUP__?.rows?.length>1300){
       return Promise.resolve(window.__SEH_FULL_RANKING_LOOKUP__);
     }
@@ -7847,13 +7859,20 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     const name=(nameEl?.textContent||'').replace(/\s+/g,' ').trim();
     if(!name)return;
 
+    const routeAtStart=location.hash;
     const routePlayerKey=rankingKeyFromHref(location.href);
-    loadRankingData().then(data=>{
+    const savedMode=new URLSearchParams(location.search).get('historySource')!=='supabase';
+    Promise.all([loadRankingData(),savedMode?sehLoadStaticPlayerSnapshot(sehFastProfileRouteKey()):Promise.resolve(null)]).then(([data,snapshot])=>{
+      if(route().kind!=='player'||location.hash!==routeAtStart||!main.isConnected)return;
       let rank=null;
-      if(routePlayerKey && data.byKey.has(routePlayerKey))rank=data.byKey.get(routePlayerKey);
-      if(!rank){
-        for(const key of rankingNameAliases(name)){
-          if(data.byName.has(key)){rank=data.byName.get(key);break;}
+      if(savedMode){
+        if(snapshot)rank=data.byKey.get(snapshot.player_key)||null;
+      }else{
+        if(routePlayerKey && data.byKey.has(routePlayerKey))rank=data.byKey.get(routePlayerKey);
+        if(!rank){
+          for(const key of rankingNameAliases(name)){
+            if(data.byName.has(key)){rank=data.byName.get(key);break;}
+          }
         }
       }
       if(!rank || route().kind!=='player'){
@@ -7866,7 +7885,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       // nätverksanropet fortfarande pågår.
       syncNativePlayerRanking(rank);
       [120,450,1100].forEach(delay=>setTimeout(()=>{
-        if(route().kind==='player')syncNativePlayerRanking(rank);
+        if(route().kind==='player'&&location.hash===routeAtStart)syncNativePlayerRanking(rank);
       },delay));
 
       let card=main.querySelector('.seh-player-ranking-card');
@@ -8793,7 +8812,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     if(!profile){openMyProfilePicker();return;}
     const href=myProfileHref(profile);
     if(!href){openMyProfilePicker(true);return;}
-    try{sehRememberFastProfileNav({...profile,href},zeroTeamLogoUrl(profile.latestTeam),zeroRankingForName(profile.name));}catch(_){}
+    try{sehRememberFastProfileNav({...profile,href},zeroTeamLogoUrl(profile.latestTeam),zeroRankingForName(profile.name,profile.key||profile.player_key));}catch(_){}
     closeMyProfilePicker();
     closeOverlays();
     nativeNavigate(href);
@@ -10180,7 +10199,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
 
   /* ===== SPELARE V6: DIREKT FRÅN SERVERCACHE, INGEN DOM-SKRAPNING ===== */
   const SEH_PLAYER_PAGE_SIZE=20;
-  const SEH_PLAYER_IMPL_VERSION='directory-card-v5-github';
+  const SEH_PLAYER_IMPL_VERSION='directory-card-v6-github-ranking';
   const SEH_PLAYER_BATCH_SIZE=100;
   const SEH_PLAYER_DIRECTORY_ENDPOINT='https://oujqnvrczdavqbqaavuh.supabase.co/functions/v1/app-player-directory?key=seh-player-directory-2026-v1&v=3';
   const SEH_PLAYER_RANKING_ENDPOINT='https://oujqnvrczdavqbqaavuh.supabase.co/functions/v1/app-player-ranking?key=seh-player-ranking-2026-v1&v=11';
@@ -10265,7 +10284,11 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     return [...out];
   }
 
-  function zeroRankingForName(name){
+  function zeroRankingForName(name,playerKey){
+    if(zeroUseSavedDirectory()){
+      if(playerKey)return sehZeroPlayer.ranking.get('key:'+String(playerKey).toLowerCase())||null;
+      return null;
+    }
     for(const key of zeroRankingKeys(name)){
       const rank=sehZeroPlayer.ranking.get(key);
       if(rank)return rank;
@@ -10274,7 +10297,20 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
   }
 
   function loadZeroPlayerRanking(){
-    if(zeroUseSavedDirectory()&&route().kind==='players')return Promise.resolve(sehZeroPlayer.ranking);
+    if(zeroUseSavedDirectory()){
+      if(sehZeroPlayer.rankingSavedReady)return Promise.resolve(sehZeroPlayer.ranking);
+      if(sehZeroPlayer.rankingPromise)return sehZeroPlayer.rankingPromise;
+      sehZeroPlayer.rankingPromise=loadRankingData().then(lookup=>{
+        const map=new Map();
+        for(const row of lookup.rows||[]){
+          if(row.player_key)map.set('key:'+String(row.player_key).toLowerCase(),row);
+        }
+        sehZeroPlayer.ranking=map;
+        sehZeroPlayer.rankingSavedReady=map.size>0;
+        return map;
+      }).finally(()=>{sehZeroPlayer.rankingPromise=null;});
+      return sehZeroPlayer.rankingPromise;
+    }
     if(sehZeroPlayer.ranking instanceof Map&&sehZeroPlayer.ranking.size>1000)return Promise.resolve(sehZeroPlayer.ranking);
     if(window.__SEH_PLAYER_RANKING_MAP__ instanceof Map&&window.__SEH_PLAYER_RANKING_MAP__.size>1000){
       sehZeroPlayer.ranking=window.__SEH_PLAYER_RANKING_MAP__;
@@ -10918,7 +10954,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     if(!row)return null;
     const latestTeam=sehWebAppCanonicalTeamName(row.latestTeam);
     const teamLogo=zeroTeamLogoUrl(latestTeam);
-    const rank=zeroRankingForName(row.name);
+    const rank=zeroRankingForName(row.name,row.key);
     return {
       href:String(row.href||''),key:String(row.key||routeKey),name:String(row.name||''),
       position:String(row.position||''),photo:sehApprovedPortraitFor(row)||String(row.photo||''),latestTeam:String(latestTeam||''),
@@ -11033,7 +11069,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       : isFreeAgent
         ? 'Free Agent'
         : data.currentStatus==='unknown' ? (data.currentTeam||'Lagstatus okänd') : 'Inget aktuellt lag';
-    const rank=zeroRankingForName(data.name);
+    const rank=zeroRankingForName(data.name,data.key);
     const rankNo=Number(rank?.overall_rank);
     const rankPoints=Number(rank?.ranking_points);
     const hasRank=Number.isFinite(rankNo)&&rankNo>0&&Number.isFinite(rankPoints);
@@ -11183,7 +11219,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       else if(mode==='clubs')list.sort((a,b)=>b.clubs-a.clubs||b.games-a.games||a.name.localeCompare(b.name,'sv'));
       else if(mode==='name')list.sort((a,b)=>a.name.localeCompare(b.name,'sv',{sensitivity:'base'}));
       else if(mode==='ranking'){
-        list=list.map((item,index)=>({item,index,rank:zeroRankingForName(item.name)})).sort((a,b)=>{
+        list=list.map((item,index)=>({item,index,rank:zeroRankingForName(item.name,item.key)})).sort((a,b)=>{
           const ar=Number(a.rank?.overall_rank),br=Number(b.rank?.overall_rank);
           const aa=Number.isFinite(ar)&&ar>0,bb=Number.isFinite(br)&&br>0;
           if(aa&&bb&&ar!==br)return ar-br;
@@ -11191,7 +11227,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
           return a.index-b.index;
         }).map(entry=>entry.item);
       }else if(mode==='average-ranking'){
-        list=list.map((item,index)=>({item,index,rank:zeroRankingForName(item.name)})).sort((a,b)=>{
+        list=list.map((item,index)=>({item,index,rank:zeroRankingForName(item.name,item.key)})).sort((a,b)=>{
           const ar=Number(a.rank?.average_rank),br=Number(b.rank?.average_rank);
           const av=Number(a.rank?.average_rating),bv=Number(b.rank?.average_rating);
           const aa=Number.isFinite(ar)&&ar>0&&Number.isFinite(av);
@@ -11274,10 +11310,8 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       ];
       options.forEach(([value,label])=>{
         const option=document.createElement('option');option.value=value;option.textContent=label;
-        if(zeroUseSavedDirectory()&&['ranking','average-ranking'].includes(value)){option.disabled=true;option.textContent+=' (ej tillgänglig)';}
         sort.appendChild(option);
       });
-      if(zeroUseSavedDirectory()&&['ranking','average-ranking'].includes(sehZeroPlayer.upperSort))sehZeroPlayer.upperSort='games';
       sort.value=options.some(([value])=>value===sehZeroPlayer.upperSort)?sehZeroPlayer.upperSort:'games';
       sort.addEventListener('change',event=>{
         event.stopPropagation();
@@ -11478,10 +11512,8 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
           else renderZeroPlayerPage();
         });
       },250);
-      if(!zeroUseSavedDirectory()){
-        if(sehZeroPlayer.directoryFullyLoaded)startRankingLoad();
-        else zeroLoadRemainingPlayerDirectory().then(startRankingLoad);
-      }
+      if(sehZeroPlayer.directoryFullyLoaded)startRankingLoad();
+      else zeroLoadRemainingPlayerDirectory().then(startRankingLoad);
     }finally{
       sehZeroPlayer.building=false;
     }
@@ -18520,7 +18552,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       if(player){
         player.href=href;
         const teamLogo=zeroTeamLogoUrl(player.latestTeam);
-        const rank=zeroRankingForName(player.name);
+        const rank=zeroRankingForName(player.name,player.key);
         sehRememberFastProfileNav(player,teamLogo,rank);
         try{window.__SEH_PENDING_NATIVE_PLAYER__={
           href:String(player.href||href),key:String(player.key||wanted),name:String(player.name||name||wanted),
@@ -19061,7 +19093,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       layer.sehNoTeamRows=(sehZeroPlayer.all||[])
         .filter(player=>player.currentStatus==='no_team')
         .map(player=>{
-          const rank=zeroRankingForName(player.name)||{};
+          const rank=zeroRankingForName(player.name,player.key)||{};
           return {
             _listingType:'no_team',
             player_key:player.key,
