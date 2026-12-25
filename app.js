@@ -16721,13 +16721,13 @@ function SEH_initShop() {
       const name=clean(row.display_gamertag)||'Okänd spelare';
       const href=row.player_key ? SEH_playerProfileUrl(row.player_key,name) : '';
       const linkMarkup=href ? `<a class="free-agent-card__link" href="${escapeHtml(href)}" aria-label="Öppna spelarprofilen för ${escapeHtml(name)}"></a>` : '';
-      const portraitLabel=isNoTeam?'INGET AKTUELLT LAG':row.snapshot_only?'SPARAD FA-STATUS':'FREE AGENT';
+      const portraitLabel=isNoTeam?'INGET AKTUELLT LAG':row.snapshot_only?(row.snapshot_structured?'SPARAD FA-ANNONS':'SPARAD FA-STATUS'):'FREE AGENT';
       const facts=isNoTeam
         ? `<div class="free-agent-card__facts"><div><span>SENAST KÄNDA LAG</span><strong>${escapeHtml(clean(row.latest_team)||'–')}</strong></div><div><span>SENASTE TURNERING</span><strong>${escapeHtml(clean(row.latest_season)||'–')}</strong></div></div>`
         : `<div class="free-agent-card__facts"><div><span>SENASTE ECL-LAG</span><strong>${escapeHtml(latestPlayedEclTeam(row))}</strong></div><div><span>DIVISION</span><strong>${escapeHtml(latestPlayedEclDivision(row))}</strong></div></div>`;
       const statusBlock=isNoTeam
         ? `<div class="free-agent-card__looking free-agent-card__looking--no-team"><span>STATUS</span><div><b>Ej registrerad som Free Agent</b></div></div>`
-        : row.snapshot_only?'<div class="free-agent-card__looking"><span>STATUS</span><div><b>Ej liveverifierad</b></div></div>': `<div class="free-agent-card__looking"><span>SÖKER</span><div>${levels.length?levels.map((level)=>`<b>${escapeHtml(level)}</b>`).join(''):'<b>Öppen för förslag</b>'}</div></div>`;
+        : row.snapshot_only&&!row.snapshot_structured?'<div class="free-agent-card__looking"><span>STATUS</span><div><b>Ej liveverifierad</b></div></div>': `<div class="free-agent-card__looking"><span>SÖKER</span><div>${levels.length?levels.map((level)=>`<b>${escapeHtml(level)}</b>`).join(''):'<b>Öppen för förslag</b>'}</div></div>`;
       const detailBlock=isNoTeam
         ? ''
         : `${clean(row.availability)?`<p class="free-agent-card__availability"><span>TILLGÄNGLIGHET</span>${escapeHtml(row.availability)}</p>`:''}${clean(row.message)?`<p class="free-agent-card__message">${escapeHtml(row.message)}</p>`:''}`;
@@ -16873,6 +16873,18 @@ function SEH_initShop() {
     async function load() {
       $('#faLoading').hidden=false; $('#faEmpty').hidden=true;
       try {
+        if(window.SEH_useSavedBuildData?.()){
+          let rows=await window.SEH_savedFreeAgentPreview();
+          if(window.SEH_currentPlayerStatus?.decorateSavedRows)rows=await window.SEH_currentPlayerStatus.decorateSavedRows(rows);
+          rows=await hydrateApprovedFaImages(rows);
+          state.rows=rows.map(row=>({...row,_listingType:'free_agent'}));
+          state.savedPreview=true;
+          const tags=root.querySelector('.free-agents-hero__tags');
+          if(tags)tags.textContent='SPARADE FA-ANNONSER · EJ LIVEVERIFIERADE';
+          updateOverview();
+          if(!rows.some(r=>r.snapshot_structured))$('#faOverviewNew').textContent='–';
+          applyFilters();return;
+        }
         const {data,error}=await sb.from('v_ehockey_free_agents_public').select('*').order('fa_date',{ascending:false});
         if(error)throw error;
         state.savedPreview=false;

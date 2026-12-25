@@ -1,0 +1,122 @@
+name: Refresh public Free Agents, teammates and team history
+on:
+  schedule:
+    - cron: '15 21 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish verified data (false = dry run)
+        type: boolean
+        default: false
+      group:
+        description: Refresh group
+        type: choice
+        options:
+          - fa
+          - teammates
+          - history
+          - all
+        default: fa
+      pilot:
+        description: Limit teammate test to four players
+        type: boolean
+        default: true
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: public-website-snapshots
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline tests
+        run: |
+          python3 -m unittest discover -s tests -p 'test_refresh_*.py' -v
+          node tests/test-saved-free-agents.cjs
+      - name: Quota date and activation gate
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          REQUEST_PUBLISH: ${{ inputs.publish }}
+          AUTO_PUBLISH: ${{ vars.SEH_EXTRAS_AUTO_PUBLISH }}
+        run: |
+          set -euo pipefail
+          if [[ "$(TZ=Europe/Stockholm date +%F)" < "2026-12-28" ]] ||
+             [[ "$EVENT" == "schedule" && "$AUTO_PUBLISH" != "true" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Offline only: extras export not activated."
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT" == "schedule" ]] || [[ "$EVENT" == "workflow_dispatch" && "$REQUEST_PUBLISH" == "true" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: PostgreSQL client
+        if: steps.mode.outputs.ready == 'true'
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Validate public extras
+        if: steps.mode.outputs.ready == 'true'
+        env:
+          PGURL: ${{ secrets.SUPABASE_DB_URL }}
+          EVENT: ${{ github.event_name }}
+          GROUP: ${{ inputs.group || 'all' }}
+          PILOT: ${{ inputs.pilot }}
+          PUBLISH: ${{ steps.mode.outputs.publish }}
+        run: |
+          set -euo pipefail
+          args=()
+          [[ "$PUBLISH" != "true" ]] || args+=(--write)
+          if [[ "$EVENT" == "schedule" ]]; then
+            groups=(fa teammates)
+            if [[ "$(TZ=Europe/Stockholm date +%u)" == "7" ]]; then groups+=(history); fi
+          else
+            groups=("$GROUP")
+            [[ "$PILOT" != "true" ]] || args+=(--pilot)
+          fi
+          for group in "${groups[@]}"; do
+            python3 scripts/refresh-public-extras.py --group "$group" "${args[@]}"
+          done
+      - name: Commit only validated public files
+        if: steps.mode.outputs.publish == 'true'
+        run: |
+          set -euo pipefail
+          git add -- ':(glob)data/player-teammates-v1/*.json' data/laghistorik-pilot-v1.json data/laghistorik-mobile-pilot-v1.json
+          if [[ -f data/free-agents-v1/public.json ]]; then git add -- data/free-agents-v1/public.json; fi
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Refresh public FA listings, teammates and team history"
+            git push origin HEAD:main
+          fi
+      - name: Request Pages build and verify deployment
+        if: steps.mode.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target="$(git rev-parse HEAD)"
+          endpoint="repos/$GITHUB_REPOSITORY/pages/builds"
+          current="$(gh api "$endpoint/latest" --jq '.commit + " " + .status' 2>/dev/null || true)"
+          if [[ "$current" == "$target built" ]]; then exit 0; fi
+          if [[ "$current" != "$target building" && "$current" != "$target queued" ]]; then
+            gh api --method POST "$endpoint" --silent
+          fi
+          for _ in {1..18}; do
+            current="$(gh api "$endpoint/latest" --jq '.commit + " " + .status' 2>/dev/null || true)"
+            if [[ "$current" == "$target built" ]]; then exit 0; fi
+            if [[ "$current" == "$target errored" ]]; then exit 1; fi
+            sleep 10
+          done
+          echo "::error::Pages build not verified; validated files remain in GitHub"
+          exit 1
