@@ -1,0 +1,109 @@
+name: Refresh Swedish player directory, ranking and records
+on:
+  schedule:
+    - cron: '55 22 * * 0'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish validated data (false = dry run)
+        type: boolean
+        default: false
+      group:
+        description: Dataset group
+        type: choice
+        options:
+          - all
+          - directory
+          - career
+          - match
+        default: all
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: public-website-snapshots
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline validation
+        run: python3 -m unittest discover -s tests -p 'test_refresh_*.py' -v
+      - name: Check quota restart and publish mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          REQUEST_PUBLISH: ${{ inputs.publish }}
+          AUTO_PUBLISH: ${{ vars.SEH_DIRECTORY_RECORDS_AUTO_PUBLISH }}
+        run: |
+          set -euo pipefail
+          if [[ "$(TZ=Europe/Stockholm date +%F)" < "2026-12-28" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT" == "schedule" && "$AUTO_PUBLISH" == "true" ]] || [[ "$EVENT" == "workflow_dispatch" && "$REQUEST_PUBLISH" == "true" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: PostgreSQL client
+        if: steps.mode.outputs.ready == 'true'
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Validate selected public exports
+        if: steps.mode.outputs.ready == 'true'
+        env:
+          PGURL: ${{ secrets.SUPABASE_DB_URL }}
+          PUBLISH: ${{ steps.mode.outputs.publish }}
+          GROUP: ${{ inputs.group || 'all' }}
+        run: |
+          set -euo pipefail
+          args=()
+          [[ "$PUBLISH" != "true" ]] || args+=(--write)
+          case "$GROUP" in
+            all) groups=(directory career match);;
+            directory|career|match) groups=("$GROUP");;
+            *) exit 1;;
+          esac
+          for group in "${groups[@]}"; do
+            python3 scripts/refresh-directory-records.py --group "$group" "${args[@]}"
+          done
+      - name: Commit only validated files
+        if: steps.mode.outputs.publish == 'true'
+        run: |
+          set -euo pipefail
+          git add -- data/player-profiles-v1/directory-se-v1.json data/player-profiles-v1/ranking-se-v1.json data/recordbook-v1/*.json
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Refresh public directory, ranking and records"
+            git push origin HEAD:main
+          fi
+      - name: Request Pages build and verify deployment
+        if: steps.mode.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target="$(git rev-parse HEAD)"
+          endpoint="repos/$GITHUB_REPOSITORY/pages/builds"
+          current="$(gh api "$endpoint/latest" --jq '.commit + " " + .status' 2>/dev/null || true)"
+          if [[ "$current" == "$target built" ]]; then exit 0; fi
+          if [[ "$current" != "$target building" && "$current" != "$target queued" ]]; then
+            gh api --method POST "$endpoint" --silent
+          fi
+          for _ in {1..18}; do
+            current="$(gh api "$endpoint/latest" --jq '.commit + " " + .status' 2>/dev/null || true)"
+            if [[ "$current" == "$target built" ]]; then exit 0; fi
+            if [[ "$current" == "$target errored" ]]; then exit 1; fi
+            sleep 10
+          done
+          echo "::error::Pages build not verified; validated files remain in GitHub"
+          exit 1
