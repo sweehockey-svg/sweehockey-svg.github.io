@@ -3098,6 +3098,10 @@ function SEH_playerProfileUrl(playerKey, gamertag, fromTeam = null) {
 function SEH_fetchWinterRosters() {
   if (!sehWinterRosterRequest) {
     const loadOfficial = async () => {
+      if(window.SEH_useSavedBuildData?.()){
+        const data=await window.SEH_savedBuildData('official-rosters');
+        return SEH_winterOfficialTeams(data.players,data.logos).map(t=>({...t,partial:true}));
+      }
       const config = window.EHOCKEY_CONFIG || window.SEH_CONFIG || {};
       if (!config.supabaseUrl || !config.supabasePublishableKey) return [];
       const headers = {apikey:config.supabasePublishableKey};
@@ -16619,6 +16623,11 @@ function SEH_initShop() {
     async function hydrateApprovedFaImages(rows) {
       const source = Array.isArray(rows) ? rows : [];
       if (!source.length) return source;
+      if(window.SEH_useSavedBuildData?.()){
+        const saved=await window.SEH_savedBuildPlayerCards().catch(()=>[]);
+        const map=new Map(saved.map(r=>[r.player_key,r]));
+        return source.map(row=>({...row,approved_image_url:map.get(row.player_key)?.approved_image_url||row.approved_image_url}));
+      }
 
       try {
         const { data, error } = await sb
@@ -16712,19 +16721,19 @@ function SEH_initShop() {
       const name=clean(row.display_gamertag)||'Okänd spelare';
       const href=row.player_key ? SEH_playerProfileUrl(row.player_key,name) : '';
       const linkMarkup=href ? `<a class="free-agent-card__link" href="${escapeHtml(href)}" aria-label="Öppna spelarprofilen för ${escapeHtml(name)}"></a>` : '';
-      const portraitLabel=isNoTeam?'INGET AKTUELLT LAG':'FREE AGENT';
+      const portraitLabel=isNoTeam?'INGET AKTUELLT LAG':row.snapshot_only?'SPARAD FA-STATUS':'FREE AGENT';
       const facts=isNoTeam
         ? `<div class="free-agent-card__facts"><div><span>SENAST KÄNDA LAG</span><strong>${escapeHtml(clean(row.latest_team)||'–')}</strong></div><div><span>SENASTE TURNERING</span><strong>${escapeHtml(clean(row.latest_season)||'–')}</strong></div></div>`
         : `<div class="free-agent-card__facts"><div><span>SENASTE ECL-LAG</span><strong>${escapeHtml(latestPlayedEclTeam(row))}</strong></div><div><span>DIVISION</span><strong>${escapeHtml(latestPlayedEclDivision(row))}</strong></div></div>`;
       const statusBlock=isNoTeam
         ? `<div class="free-agent-card__looking free-agent-card__looking--no-team"><span>STATUS</span><div><b>Ej registrerad som Free Agent</b></div></div>`
-        : `<div class="free-agent-card__looking"><span>SÖKER</span><div>${levels.length?levels.map((level)=>`<b>${escapeHtml(level)}</b>`).join(''):'<b>Öppen för förslag</b>'}</div></div>`;
+        : row.snapshot_only?'<div class="free-agent-card__looking"><span>STATUS</span><div><b>Ej liveverifierad</b></div></div>': `<div class="free-agent-card__looking"><span>SÖKER</span><div>${levels.length?levels.map((level)=>`<b>${escapeHtml(level)}</b>`).join(''):'<b>Öppen för förslag</b>'}</div></div>`;
       const detailBlock=isNoTeam
         ? ''
         : `${clean(row.availability)?`<p class="free-agent-card__availability"><span>TILLGÄNGLIGHET</span>${escapeHtml(row.availability)}</p>`:''}${clean(row.message)?`<p class="free-agent-card__message">${escapeHtml(row.message)}</p>`:''}`;
       const footer=isNoTeam
         ? `<div class="free-agent-card__footer"><span>Senast aktiv ${escapeHtml(dateText(row.last_appearance_date))}</span><strong>${href?'Öppna profil →':'Spelarprofil'}</strong></div>`
-        : `<div class="free-agent-card__footer"><span>FA sedan ${escapeHtml(dateText(row.fa_date || row.created_at))}</span>${clean(row.contact)?`<strong>${escapeHtml(row.contact)}</strong>`:(href?'<strong>Öppna profil →</strong>':'<strong>Manuell FA-post</strong>')}</div>`;
+        : `<div class="free-agent-card__footer"><span>${row.snapshot_only?'Sparad '+escapeHtml(row.snapshot_date):'FA sedan '+escapeHtml(dateText(row.fa_date || row.created_at))}</span>${clean(row.contact)?`<strong>${escapeHtml(row.contact)}</strong>`:(href?'<strong>Öppna profil →</strong>':'<strong>Manuell FA-post</strong>')}</div>`;
       article.innerHTML=`${linkMarkup}<div class="free-agent-card__portrait"><img src="${escapeHtml(playerImage(row))}" alt="${escapeHtml(name)}" loading="lazy" onerror="if(!this.dataset.fallback){this.dataset.fallback='1';this.src='players/1DEFAULTBILDID.png'}"><span>${portraitLabel}</span></div><div class="free-agent-card__content"><div class="free-agent-card__topline"><span class="free-agent-card__rank">${rank>0?`#${format(rank)}`:'ORANKAD'}</span><strong>${Number.isFinite(rp)?`${SEH_formatRpNumber(rp)} RP`:'RP –'}</strong></div><h3>${escapeHtml(name)}</h3><div class="free-agent-card__positions"><b>${escapeHtml(primary)}</b>${alternate.map((p)=>`<span>${escapeHtml(p)}</span>`).join('')}</div>${facts}<div class="free-agent-card__career"><span>KARRIÄR</span><strong>${row.player_key?`${format(row.career_games)} GP · ${escapeHtml(secondary)}`:'–'}</strong></div>${statusBlock}${detailBlock}${footer}</div>`;
       return article;
     }
@@ -16760,7 +16769,7 @@ function SEH_initShop() {
       const scope=$('#faNoTeamActivity')?.value || '12';
       const rows=currentNoTeamScopeRows();
       const suffix=scope==='all'?'totalt':`aktiva senaste ${scope} månaderna`;
-      status.textContent=`${format(rows.length)} spelare utan aktuellt lag · ${suffix}`;
+      status.textContent=`${format(rows.length)} spelare utan aktuellt lag · ${suffix}${window.SEH_useSavedBuildData?.()?' · ofullständig status, okända räknas inte':''}`;
       status.dataset.tone='ready';
     }
 
@@ -16807,6 +16816,7 @@ function SEH_initShop() {
       }else{
         $('#faResultText').textContent=`${format(shownFa)} av ${format(state.rows.length)} aktiva Free Agents`;
       }
+      if(state.savedPreview)$('#faResultText').textContent='Sparad FA-status '+(state.rows[0]?.snapshot_date||'')+' · ej liveverifierad · '+format(shownFa)+' spelare';
       updateNoTeamStatus();
     }
 
@@ -16823,11 +16833,11 @@ function SEH_initShop() {
           'player_type','filter_divisions','divisions'
         ].join(',');
         const [directoryRows,rankingLookup]=await Promise.all([
-          fetchAllRows('app_player_directory_cache',directorySelect,'last_appearance_date'),
+          window.SEH_useSavedBuildData?.()?SEH_loadSavedPlayerDirectory():fetchAllRows('app_player_directory_cache',directorySelect,'last_appearance_date'),
           SEH_loadPlayerRanking()
         ]);
         const swedish=directoryRows.filter((row)=>['SE','SWE'].includes(clean(row.player_country).toUpperCase()));
-        const decorated=window.SEH_currentPlayerStatus?.decorateRows
+        const decorated=window.SEH_useSavedBuildData?.() ? await window.SEH_currentPlayerStatus.decorateSavedRows(swedish) : window.SEH_currentPlayerStatus?.decorateRows
           ? await window.SEH_currentPlayerStatus.decorateRows(swedish)
           : swedish;
         const decoratedWithApprovedImages = await hydrateApprovedFaImages(decorated);
@@ -16865,10 +16875,11 @@ function SEH_initShop() {
       try {
         const {data,error}=await sb.from('v_ehockey_free_agents_public').select('*').order('fa_date',{ascending:false});
         if(error)throw error;
+        state.savedPreview=false;
         let rows=Array.isArray(data)?data:[];
         if(window.SEH_currentPlayerStatus?.decorateRows){
           try{
-            rows=await window.SEH_currentPlayerStatus.decorateRows(rows);
+            rows=window.SEH_useSavedBuildData?.()?await window.SEH_currentPlayerStatus.decorateSavedRows(rows):await window.SEH_currentPlayerStatus.decorateRows(rows);
           }catch(error){
             console.warn('Kunde inte kontrollera aktuell lagstatus för Free Agents:',error);
           }
@@ -16879,6 +16890,12 @@ function SEH_initShop() {
         updateOverview(); applyFilters();
       } catch(error) {
         console.error('Kunde inte hämta Free Agents:',error);
+        if(window.SEH_useSavedBuildData?.()){
+          try{
+            state.rows=(await window.SEH_savedFreeAgentPreview()).map(row=>({...row,_listingType:'free_agent'}));
+            state.savedPreview=true;const tags=root.querySelector('.free-agents-hero__tags');if(tags)tags.textContent='SPARAD FA-STATUS · EJ LIVEVERIFIERAD';updateOverview();$('#faOverviewNew').textContent='–';applyFilters();return;
+          }catch(_){}
+        }
         $('#faResultText').textContent='Kunde inte hämta Free Agents.';
         $('#faEmpty').hidden=false;
         $('#faEmpty').querySelector('strong').textContent='Kunde inte hämta Free Agents.';
@@ -21362,6 +21379,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
   }
 
   function fetchSeasonTransferRows(seasonId) {
+    if(seasonId==='ecl27winter'&&window.SEH_useSavedBuildData?.())return window.SEH_savedBuildData('transfers').then(data=>data.rows);
     return seasonFetchAll("ehockey_season_transfers_v1", {
       select: "transfer_key,transfer_date,player_name,player_id,user_id,nationality,player_role,from_team,from_division,from_team_id,from_league_id,from_team_logo,to_team,to_division,to_team_id,to_league_id,to_team_logo,player_image,previous_group_games,previous_total_games,previous_playoff_games",
       season_id: `eq.${seasonId}`,
@@ -21372,7 +21390,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
   async function fetchSwedishWinterRegistrations() {
     const snapshot = await SEH_fetchWinterRosters();
     const ids = [...new Set(snapshot.teams.map(({ id }) => Number(id)))].filter((id) => Number.isSafeInteger(id) && id > 0);
-    const clubs = ids.length ? await seasonFetchAll("v_local_team_list", {
+    const clubs = window.SEH_useSavedBuildData?.() ? (await window.SEH_savedBuildData('clubs')).rows : ids.length ? await seasonFetchAll("v_local_team_list", {
       select: "team_id,effective_country,sports_gamer_team_ids,logo_url",
       effective_country: "eq.SE",
       sports_gamer_team_ids: `ov.{${ids.join(",")}}`,

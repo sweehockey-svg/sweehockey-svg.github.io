@@ -257,7 +257,16 @@
     return window.SEH_ECL27_DATA;
   }
 
-  window.SEH_ECL27_DATA_READY = loadSharedSource().catch(error => {
+  async function loadDefaultSource(){
+    if(!window.SEH_useSavedBuildData())return loadSharedSource();
+    const data=await window.SEH_savedBuildData('source');
+    const model=data.model;
+    if(!model||!Array.isArray(model.springTeams)||!Array.isArray(model.newTeams))throw Error('Ogiltigt sparat lagbygge');
+    window.SEH_ECL27_DATA=Object.freeze(model);
+    window.dispatchEvent(new CustomEvent("seh:ecl27-data-ready",{detail:window.SEH_ECL27_DATA}));
+    return window.SEH_ECL27_DATA;
+  }
+  window.SEH_ECL27_DATA_READY = loadDefaultSource().catch(error => {
     console.error("[ECL27] Supabase source refresh failed",error);
     if (cached) {
       window.SEH_ECL27_DATA=Object.freeze(cached);

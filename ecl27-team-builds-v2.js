@@ -739,6 +739,7 @@
   }
 
   async function fetchTeamHistoryRows() {
+    if(window.SEH_useSavedBuildData())return (await window.SEH_savedBuildData('team-history')).rows;
     const client = getDirectoryClient();
     if (!client) return [];
 
@@ -1155,7 +1156,7 @@
     const flag = countryFlagMarkup(countryCode);
 
     const registeredPlayer = team.winterRegistration?.players.find(player => player.name === name);
-    const profileUrl = registeredPlayer ? window.SEH_playerProfileUrl(registeredPlayer.id,name) : playerUrl(name);
+    const profileUrl = row?.snapshot_profile && row.player_key ? '#/spelare/'+encodeURIComponent(row.player_key) : registeredPlayer ? window.SEH_playerProfileUrl(registeredPlayer.id,name) : playerUrl(name);
     return `<a class="ecl27v2-roster-feature${row ? " is-hydrated" : " is-loading"}" href="${esc(profileUrl)}" data-player-card-key="${esc(playerKey(name))}">
       <div class="ecl27v2-roster-feature__portrait"><img src="${esc(image)}" alt="${esc(name)}" loading="lazy" onerror="this.onerror=null;this.src='players/1DEFAULTBILDID.png'"></div>
       ${teamLogo ? `<img class="ecl27v2-roster-feature__watermark" src="${esc(teamLogo)}" alt="" aria-hidden="true">` : ""}
@@ -1168,7 +1169,7 @@
           <div><span>${statTwoLabel}</span><strong>${formatMetaNumber(statTwoValue)}</strong></div>
           <div><span>TURNERINGAR</span><strong>${formatMetaNumber(row?.tournament_count)}</strong></div>
         </div>
-        <div class="ecl27v2-roster-feature__latest"><span>SENAST I DATABASEN</span><strong>${esc(latest || "Laddar spelaruppgifter…")}</strong></div>
+        <div class="ecl27v2-roster-feature__latest"><span>SENAST I DATABASEN</span><strong>${esc(latest || (window.SEH_useSavedBuildData() ? "Spelaruppgifter saknas i sparat underlag" : "Laddar spelaruppgifter…"))}</strong></div>
       </div>
     </a>`;
   }
@@ -1184,6 +1185,7 @@
   }
 
   async function fetchDirectoryRows(names) {
+    if(window.SEH_useSavedBuildData())return window.SEH_savedBuildPlayerCards(names);
     const client = getDirectoryClient();
     if (!client || !names.length) return [];
 
@@ -1817,6 +1819,13 @@
 
   function hydrateFreeAgents(section) {
     const panel = $("#winterBuildFreeAgents", section);
+    if(window.SEH_useSavedBuildData()){
+      void window.SEH_savedFreeAgentPreview().then(rows=>{
+        if(!panel.isConnected)return;
+        panel.innerHTML=rows.length?'<p>Senast sparade FA-statusar · ej liveverifierade</p>'+rows.slice(0,6).map(row=>'<a href="#/spelare/'+encodeURIComponent(row.player_key)+'">'+esc(row.display_gamertag)+'</a>').join(''):'<p>Öppna Free Agents för aktuell lista.</p>';
+      }).catch(()=>{if(panel.isConnected)panel.textContent='Öppna Free Agents för aktuell lista.';});
+      return;
+    }
     const client = getDirectoryClient();
     if (!client) { panel.textContent = "Öppna Free Agents för hela listan."; return; }
     void (async () => {
@@ -1896,7 +1905,7 @@
           (appliedDivision.value === "all" || String(team.requestedDivision) === appliedDivision.value)
           && (!term || [team.name,...team.players.map(player => player.name)].some(name => norm(name).includes(term))))
           .sort((a,b) => (Number(a.requestedDivision) || 999) - (Number(b.requestedDivision) || 999) || a.name.localeCompare(b.name,"sv"));
-        count.textContent = `${teams.length} av ${swedishTeams.length} svenska lag · hämtat ${checked}`;
+        count.textContent = `${teams.length} av ${swedishTeams.length} svenska lag · hämtat ${checked}${window.SEH_useSavedBuildData()?" · sparat, ofullständigt underlag":""}`;
         registered.innerHTML = teams.length ? teams.map(team => renderRegisteredWinterCard(team, Number(team.id) === openId, buildTeams)).join("")
           : "<p>Inga anmälda svenska lag matchar filtret.</p>";
         applyTeamPowerToDom(registered);

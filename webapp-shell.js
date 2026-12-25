@@ -19034,18 +19034,23 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       sehTeamDirectRest('v_ehockey_free_agents_public',{select:'*',order:'fa_date.desc',limit:'300'}),sehV760LoadAccount()
     ]);
     if(!current())return;
-    if(rowsResult.status==='rejected'){
+    let savedPreview=null;
+    if(rowsResult.status==='rejected'&&window.SEH_useSavedBuildData?.()){
+      try{savedPreview=await window.SEH_savedFreeAgentPreview();}catch(_){}
+    }
+    if(!current())return;
+    if(rowsResult.status==='rejected'&&savedPreview===null){
       layer.innerHTML=`<div class="seh-v760-shell">${heading}<div class="seh-v760-card"><p>Kunde inte hämta spelarlistan. Försök igen.</p><button class="seh-v760-btn gold" data-fa-retry>Försök igen</button></div></div>`;
       layer.querySelector('[data-fa-retry]').onclick=()=>sehV760LoadFreeAgentsPage(layer);return;
     }
-    let rawRows=rowsResult.status==='fulfilled'?rowsResult.value:[];
+    let rawRows=rowsResult.status==='fulfilled'?rowsResult.value:(savedPreview||[]);
     if(window.SEH_currentPlayerStatus?.decorateRows){
-      try{rawRows=await window.SEH_currentPlayerStatus.decorateRows(rawRows);}
+      try{rawRows=window.SEH_useSavedBuildData?.()?await window.SEH_currentPlayerStatus.decorateSavedRows(rawRows):await window.SEH_currentPlayerStatus.decorateRows(rawRows);}
       catch(error){console.warn('[Svensk eHockey] FA-status kunde inte kontrolleras',error);}
     }
-    rawRows=rawRows.filter(row=>!row.player_key||String(row.current_status||'').trim()!=='team');
-    const rows=await sehV760HydratePlayerPhotos(rawRows);const account=accountResult.status==='fulfilled'?accountResult.value:null;if(!current())return;
-    layer.sehFaRows=rows;
+    // Active approved listings remain visible even with tournament registration.
+    const rows=window.SEH_useSavedBuildData?.()?await (async()=>{const saved=await window.SEH_savedBuildPlayerCards().catch(()=>[]);const byKey=new Map(saved.map(r=>[r.player_key,r]));return rawRows.map(r=>({...r,player_image:byKey.get(r.player_key)?.approved_image_url||r.player_image||byKey.get(r.player_key)?.player_image}));})():await sehV760HydratePlayerPhotos(rawRows);const account=accountResult.status==='fulfilled'?accountResult.value:null;if(!current())return;
+    layer.sehFaRows=rows;layer.sehFaSavedPreview=savedPreview!==null;
     layer.sehNoTeamRows=[];
     layer.sehNoTeamLoaded=false;
     layer.sehNoTeamLoading=false;
@@ -19054,7 +19059,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     if(account?.session&&account?.account?.status==='approved'&&account.account.playerKey){
       selfHtml=`<div class="seh-v760-card"><span class="seh-v760-kicker">MIN FREE AGENT</span><h2>${active.id&&active.is_active!==false?'Redigera din annons':'Skriv in dig'}</h2><p>${htmlEscape(self.display_gamertag||account.account.playerName||account.account.playerKey)}</p><div class="seh-v760-form"><label><span>Positioner</span><input id="seh-v760-fa-pos" value="${htmlEscape(active.positions_text||self.primary_position||'')}"></label><label><span>Söker nivå</span><input id="seh-v760-fa-level" value="${htmlEscape(active.levels_text||'')}"></label><label><span>Tillgänglighet</span><input id="seh-v760-fa-avail" value="${htmlEscape(active.availability||'')}"></label><label><span>Kontakt</span><input id="seh-v760-fa-contact" value="${htmlEscape(active.contact||`Discord: ${account.account.discordUsername||''}`)}"></label><label><span>Kommentar</span><textarea id="seh-v760-fa-msg">${htmlEscape(active.message||'')}</textarea></label></div><div id="seh-v760-fa-status" class="seh-v760-status"></div><div class="seh-v760-actions"><button class="seh-v760-btn gold" data-v760-fa-save>${active.id&&active.is_active!==false?'Skicka ändring':'Skicka FA-ansökan'}</button>${active.id&&active.is_active!==false?'<button class="seh-v760-btn danger" data-v760-fa-remove>Begär borttagning</button>':''}</div></div>`;
     }else selfHtml=`<div class="seh-v760-card"><span class="seh-v760-kicker">MIN FREE AGENT</span><h2>${account?.session?'Spelarkoppling krävs':'Logga in för att skriva in dig'}</h2><p>Alla kan läsa listan. Logga in om du själv söker lag och vill lägga in en annons.</p><div class="seh-v760-actions"><button class="seh-v760-btn gold" data-v760-fa-account>${account?.session?'Öppna Min profil':'Logga in med Discord'}</button></div></div>`;
-    layer.innerHTML=`<div class="seh-v760-shell">${heading}<p>Sök tillgängliga spelare till ditt lag.</p><div class="seh-v760-tools"><input id="seh-v760-fa-search" type="search" placeholder="Sök spelare, lag eller nivå"><select id="seh-v760-fa-pos-filter"><option value="">Alla</option><option>G</option><option>C</option><option>F</option><option>D</option></select></div><div class="seh-v760-fa-extra"><label><input id="seh-v760-fa-show-no-team" type="checkbox"><span>Visa även spelare utan aktuellt lag<small>Inte registrerade som Free Agents. Visas separat och neutralt.</small></span></label><select id="seh-v760-fa-no-team-age" hidden><option value="12" selected>Senast aktiv · 12 månader</option><option value="24">Senast aktiv · 24 månader</option><option value="all">Alla registrerade</option></select><p id="seh-v760-fa-extra-status" class="seh-v760-fa-extra-status" hidden></p></div><div id="seh-v760-fa-list"></div><details><summary>Min annons – söker du själv lag?</summary>${selfHtml}</details></div>`;sehV760RenderFaList();
+    layer.innerHTML=`<div class="seh-v760-shell">${heading}<p>${layer.sehFaSavedPreview?'Sparad FA-status · '+htmlEscape(rows[0]?.snapshot_date||'')+' · ej liveverifierad':'Sök tillgängliga spelare till ditt lag.'}</p><div class="seh-v760-tools"><input id="seh-v760-fa-search" type="search" placeholder="Sök spelare, lag eller nivå"><select id="seh-v760-fa-pos-filter"><option value="">Alla</option><option>G</option><option>C</option><option>F</option><option>D</option></select></div><div class="seh-v760-fa-extra"><label><input id="seh-v760-fa-show-no-team" type="checkbox"><span>Visa även spelare utan aktuellt lag<small>Inte registrerade som Free Agents. Visas separat och neutralt.</small></span></label><select id="seh-v760-fa-no-team-age" hidden><option value="12" selected>Senast aktiv · 12 månader</option><option value="24">Senast aktiv · 24 månader</option><option value="all">Alla registrerade</option></select><p id="seh-v760-fa-extra-status" class="seh-v760-fa-extra-status" hidden></p></div><div id="seh-v760-fa-list"></div><details><summary>Min annons – söker du själv lag?</summary>${selfHtml}</details></div>`;sehV760RenderFaList();
     layer.querySelector('#seh-v760-fa-search')?.addEventListener('input',sehV760RenderFaList);layer.querySelector('#seh-v760-fa-pos-filter')?.addEventListener('change',sehV760RenderFaList);
     layer.querySelector('#seh-v760-fa-show-no-team')?.addEventListener('change',async event=>{
       const checked=Boolean(event.target.checked);
@@ -19168,17 +19173,17 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
         : `<div class="seh-fa-facts"><div><small>SENASTE ECL-LAG</small><strong>${htmlEscape(r.latest_ecl_team||'–')}</strong></div><div><small>DIVISION</small><strong>${htmlEscape(r.latest_ecl_division||'–')}</strong></div></div>`;
       const status=isNoTeam
         ? '<div class="seh-fa-status-note">Ej registrerad som Free Agent</div>'
-        : `<div><small>SÖKER</small><div class="seh-fa-tags">${levels.map(l=>`<b>${htmlEscape(l)}</b>`).join('')}</div></div>`;
+        : r.snapshot_only?'<div class="seh-fa-status-note">Ej liveverifierad</div>': `<div><small>SÖKER</small><div class="seh-fa-tags">${levels.map(l=>`<b>${htmlEscape(l)}</b>`).join('')}</div></div>`;
       const details=isNoTeam?'':`${r.availability?`<p class="seh-fa-detail"><small>TILLGÄNGLIGHET</small>${htmlEscape(r.availability)}</p>`:''}${r.message?`<p class="seh-fa-detail">${htmlEscape(r.message)}</p>`:''}`;
       const footerDate=isNoTeam
         ? (r.last_appearance_date?`Senast aktiv ${htmlEscape(sehV760FmtDate(r.last_appearance_date))}`:'Senast aktiv okänt')
         : (r.fa_date?`FA sedan ${htmlEscape(sehV760FmtDate(r.fa_date))}`:'');
-      return `<article class="seh-fa-card${isNoTeam?' is-no-team':''}"><div class="seh-fa-portrait">${silhouette}${photo?`<img src="${htmlEscape(photo)}" alt="" loading="lazy" onerror="this.remove()">`:''}<span>${isNoTeam?'INGET AKTUELLT LAG':'FREE AGENT'}</span></div><div class="seh-fa-content"><div class="seh-fa-topline"><span class="seh-fa-rank">${rank}</span><strong>${rp} RP</strong></div><h2>${htmlEscape(name)}</h2><div class="seh-fa-tags">${positions.map(p=>`<b>${htmlEscape(p)}</b>`).join('')}</div>${facts}<div class="seh-fa-career"><small>KARRIÄR</small>${r.player_key?`${Number(r.career_games||0).toLocaleString('sv-SE')} GP · ${Number(r.total_points||0).toLocaleString('sv-SE')} PTS`:'–'}</div>${status}${details}<div class="seh-fa-footer">${footerDate?`<span>${footerDate}</span>`:''}${!isNoTeam&&r.contact?`<span>${htmlEscape(r.contact)}</span>`:''}${r.player_key?`<button type="button" class="seh-fa-open" data-v760-player-key="${htmlEscape(r.player_key)}" data-v760-player-name="${htmlEscape(name)}">Öppna profil →</button>`:'<span>Manuell FA-post</span>'}</div></div></article>`;
+      return `<article class="seh-fa-card${isNoTeam?' is-no-team':''}"><div class="seh-fa-portrait">${silhouette}${photo?`<img src="${htmlEscape(photo)}" alt="" loading="lazy" onerror="this.remove()">`:''}<span>${isNoTeam?'INGET AKTUELLT LAG':r.snapshot_only?'SPARAD FA-STATUS':'FREE AGENT'}</span></div><div class="seh-fa-content"><div class="seh-fa-topline"><span class="seh-fa-rank">${rank}</span><strong>${rp} RP</strong></div><h2>${htmlEscape(name)}</h2><div class="seh-fa-tags">${positions.map(p=>`<b>${htmlEscape(p)}</b>`).join('')}</div>${facts}<div class="seh-fa-career"><small>KARRIÄR</small>${r.player_key?`${Number(r.career_games||0).toLocaleString('sv-SE')} GP · ${Number(r.total_points||0).toLocaleString('sv-SE')} PTS`:'–'}</div>${status}${details}<div class="seh-fa-footer">${footerDate?`<span>${footerDate}</span>`:''}${!isNoTeam&&r.contact?`<span>${htmlEscape(r.contact)}</span>`:''}${r.player_key?`<button type="button" class="seh-fa-open" data-v760-player-key="${htmlEscape(r.player_key)}" data-v760-player-name="${htmlEscape(name)}">Öppna profil →</button>`:'<span>Manuell FA-post</span>'}</div></div></article>`;
     };
 
     const blocks=[];
     if(freeAgents.length){
-      blocks.push(`<div class="seh-v760-fa-section-title">Aktiva Free Agents · ${freeAgents.length}</div>`);
+      blocks.push(`<div class="seh-v760-fa-section-title">${layer.sehFaSavedPreview?'Sparade FA-statusar · ej liveverifierade':'Aktiva Free Agents'} · ${freeAgents.length}</div>`);
       blocks.push(freeAgents.map(r=>cardHtml(r,false)).join(''));
     }
     if(showNoTeam&&noTeam.length){
@@ -19196,7 +19201,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       if(layer.sehNoTeamLoading)extraStatus.textContent='Hämtar spelare utan aktuellt lag…';
       else if(layer.sehNoTeamLoaded){
         const label=age==='all'?'alla registrerade':`senaste ${age} månaderna`;
-        extraStatus.textContent=`${noTeam.length.toLocaleString('sv-SE')} utan aktuellt lag · ${label}`;
+        extraStatus.textContent=`${noTeam.length.toLocaleString('sv-SE')} utan aktuellt lag · ${label}${window.SEH_useSavedBuildData?.()?' · ofullständig status, okända räknas inte':''}`;
       }
     }else if(extraStatus){
       extraStatus.hidden=true;
