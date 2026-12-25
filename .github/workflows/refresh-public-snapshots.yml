@@ -1,0 +1,115 @@
+name: Refresh public website snapshots
+on:
+  schedule:
+    # After the 22:17 UTC source sync.
+    - cron: '45 22 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish validated snapshots and request Pages build (false = dry run)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: public-website-snapshots
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate exporter offline
+        run: python3 -m unittest discover -s tests -p test_refresh_public_snapshots.py -v
+      - name: Check quota restart date and publish mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          REQUEST_PUBLISH: ${{ inputs.publish }}
+          AUTO_PUBLISH: ${{ vars.SEH_SNAPSHOT_AUTO_PUBLISH }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(TZ=Europe/Stockholm date +%F)" < "2026-12-28" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Only offline tests before the quota restart."
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT" == "schedule" && "$AUTO_PUBLISH" == "true" ]] || [[ "$EVENT" == "workflow_dispatch" && "$REQUEST_PUBLISH" == "true" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install PostgreSQL client
+        if: steps.mode.outputs.ready == 'true'
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Export public rows in a read-only transaction
+        if: steps.mode.outputs.ready == 'true'
+        env:
+          PGURL: ${{ secrets.SUPABASE_DB_URL }}
+          PUBLISH: ${{ steps.mode.outputs.publish }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$PUBLISH" == "true" ]]; then
+            python3 scripts/refresh-public-snapshots.py --write
+          else
+            python3 scripts/refresh-public-snapshots.py
+          fi
+      - name: Commit only validated snapshot files
+        if: steps.mode.outputs.publish == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -- data/seasons-v1/ecl27winter.json data/winter-builds-v1/transfers.json data/winter-builds-v1/official-rosters.json data/search-v1/catalog.json data/search-v1/news-public.json
+          if git diff --cached --quiet; then
+            echo "No content changes."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Refresh public Winter and search snapshots"
+            # Never force-push or overwrite a concurrent site edit.
+            git push origin HEAD:main
+          fi
+      - name: Request Pages build and verify deployment
+        if: steps.mode.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="$(git rev-parse HEAD)"
+          endpoint="repos/$GITHUB_REPOSITORY/pages/builds"
+          current="$(gh api "$endpoint/latest" --jq '.commit + " " + .status' 2>/dev/null || true)"
+          if [[ "$current" == "$target built" ]]; then
+            echo "Pages build is already current."
+            exit 0
+          fi
+          if [[ "$current" != "$target building" && "$current" != "$target queued" ]]; then
+            gh api --method POST "$endpoint" --silent
+          fi
+          for _ in {1..18}; do
+            current="$(gh api "$endpoint/latest" --jq '.commit + " " + .status' 2>/dev/null || true)"
+            if [[ "$current" == "$target built" ]]; then
+              echo "Pages reports the latest snapshot commit built."
+              exit 0
+            fi
+            if [[ "$current" == "$target errored" ]]; then
+              echo "::error::Pages build failed; the validated data remains in GitHub."
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "::error::Pages build not verified; check Pages deployment."
+          exit 1
