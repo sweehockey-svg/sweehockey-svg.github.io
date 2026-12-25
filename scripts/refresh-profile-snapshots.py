@@ -153,8 +153,8 @@ def fallback_key(name):
     s="".join(c for c in unicodedata.normalize("NFD",str(name).strip()) if not unicodedata.combining(c)).lower()
     return "name:"+re.sub("[^a-z0-9]+","-",s).strip("-")
 
-def team_sql(old):
-    i=old["team_id"]; key=canonical(old)
+def team_sql(old, canonical_override=None):
+    i=old["team_id"]; key=canonical_override or canonical(old)
     if not isinstance(i,int) or i<=0: raise Review("Invalid team ID")
     return sqlobject({
         "team":sqlrows("public.v_local_team_list",TD,f"r.team_id={i} AND r.effective_country='SE'"),
@@ -164,9 +164,9 @@ def team_sql(old):
         "counts":sqlrows("public.v_ehockey_team_tournament_player_counts_by_name",TC,"r.canonical_team_key="+sqltext(key)),
     })
 
-def refresh_team(old,raw,leagues,stamp):
+def refresh_team(old,raw,leagues,stamp,canonical_override=None):
     if set(raw)!={"team","aliases","tournaments","players","counts"}: raise Review("Incomplete team export")
-    key=canonical(old); i=old["team_id"]; orig=old["rows"]
+    key=canonical_override or canonical(old); i=old["team_id"]; orig=old["rows"]
     team=project(raw["team"],TD,TD)
     if len(team)!=1 or team[0]["team_id"]!=i or team[0]["effective_country"]!="SE": raise Review("Club identity changed")
     name=team[0]["current_name"]
