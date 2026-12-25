@@ -21265,6 +21265,51 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
     render();
   }
 
+  // Public season snapshots: one fetch per season, no database traffic by default.
+  const seasonSnapshotPromises = new Map();
+  function useSavedSeasonData(){
+    return new URLSearchParams(location.search).get("historySource") !== "supabase";
+  }
+  function loadSavedSeasonData(id){
+    if(!Object.hasOwn(seasons,id))return Promise.reject(Error("Okänd sparad säsong."));
+    if(!seasonSnapshotPromises.has(id)){
+      const promise=fetch("/data/seasons-v1/"+encodeURIComponent(id)+".json")
+        .then(response=>{if(!response.ok)throw Error("Sparad säsongsdata: HTTP "+response.status);return response.json();})
+        .then(data=>{
+          if(data.version!==1||data.season_id!==id||!Number.isFinite(Date.parse(data.exported_at))||
+            !["teams","players","rawTeamRows","metrics","matches","transfers","winterOfficialRows"].every(k=>Array.isArray(data[k])))throw Error("Ogiltig sparad säsongsdata.");
+          return data;
+        }).catch(error=>{seasonSnapshotPromises.delete(id);throw error;});
+      seasonSnapshotPromises.set(id,promise);
+    }
+    return seasonSnapshotPromises.get(id);
+  }
+
+  async function loadSavedSeasonDashboard(view,season,section,status){
+    const data=await loadSavedSeasonData(season.id);
+    if(!view.isConnected)return;
+    const label="Sparad statistik · "+new Date(data.exported_at).toLocaleDateString("sv-SE",{timeZone:"Europe/Stockholm"})+(data.partial?" · ofullständigt Winter-underlag":"");
+    if(section==="matches"){
+      initializeSeasonMatches(view,{matcher:{all:seasonSupabaseMatchRows(data.matches)}});
+      status.textContent=data.matches.length?data.matches.length+" svenska matcher · "+label:"Inga matcher i sparat underlag · "+label;
+    }else if(section==="transfers"){
+      const snapshot=season.id==="ecl27winter"?await SEH_fetchWinterRosters().catch(()=>null):null;
+      if(!view.isConnected)return;
+      initializeSeasonTransfers(view,{overgangar:seasonSupabaseTransferRows(data.transfers)},snapshot);
+      status.textContent=(data.transfers.length?"Svenska spelarbyten":"Inga byten i sparat underlag")+" · "+label;
+    }else if(section==="teams"){
+      const teams=season.winterOfficialRows?await loadWinterOfficialTeamRows(season):data.teams;
+      if(!view.isConnected)return;
+      if(!teams.length)throw Error("Inga svenska lag i sparat underlag. "+label);
+      initializeSeasonTeams(view,enrichSeasonTeamsWithPlayers(seasonRowsWithDivisionFallback(teams,season),seasonRowsWithDivisionFallback(data.players,season)),{completed:season.completed});
+      status.textContent="Svenska lag och slutspelsresultat · "+label;
+    }else if(section==="statistics"){
+      if(!data.players.length&&!season.winterOfficialRows)throw Error("Ingen svensk spelarstatistik i sparat underlag. "+label);
+      initializeSeasonStatistics(view,seasonRowsWithDivisionFallback(data.players,season),seasonRowsWithDivisionFallback(data.teams,season),seasonSupabaseMetricsLegacy(data.metrics),data.rawTeamRows);
+      status.textContent="Svensk spelarstatistik"+(data.metrics.length?" och DIM":"")+" · "+label;
+    }
+  }
+
   async function loadSeasonDashboard(view, season, selectedSection) {
     const content = view.querySelector("#seasonDatabaseContent");
     const status = view.querySelector("#seasonDataStatus");
@@ -21277,9 +21322,10 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
     if (selectedSection === "overview") return;
 
     status.classList.remove("is-error");
-    status.textContent = "Hämtar säsongsdata från Supabase…";
+    status.textContent = useSavedSeasonData() ? "Hämtar sparad säsongsdata…" : "Hämtar säsongsdata från Supabase…";
 
     try {
+      if(useSavedSeasonData()){await loadSavedSeasonDashboard(view,season,selectedSection,status);return;}
       if (selectedSection === "matches") {
         const matches = await seasonFetchAll("ehockey_season_matches_v1", {
           select: "match_id,league_id,division,stage,group_name,played_at,home_team,away_team,home_score,away_score,overtime,swedish_team,goals_summary",
@@ -21379,7 +21425,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
   }
 
   function fetchSeasonTransferRows(seasonId) {
-    if(seasonId==='ecl27winter'&&window.SEH_useSavedBuildData?.())return window.SEH_savedBuildData('transfers').then(data=>data.rows);
+    if(useSavedSeasonData()&&Object.hasOwn(seasons,seasonId))return loadSavedSeasonData(seasonId).then(data=>data.transfers);
     return seasonFetchAll("ehockey_season_transfers_v1", {
       select: "transfer_key,transfer_date,player_name,player_id,user_id,nationality,player_role,from_team,from_division,from_team_id,from_league_id,from_team_logo,to_team,to_division,to_team_id,to_league_id,to_team_logo,player_image,previous_group_games,previous_total_games,previous_playoff_games",
       season_id: `eq.${seasonId}`,
@@ -21438,7 +21484,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
           return (Number(a.requestedDivision) || 999) - (Number(b.requestedDivision) || 999) || byName;
         });
       const checked = new Date(snapshot.checkedAt).toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" });
-      status.textContent = `${teams.length} av ${swedishTeams.length} svenska lag · Hämtat ${checked}`;
+      status.textContent = `${teams.length} av ${swedishTeams.length} svenska lag · Hämtat ${checked}${useSavedSeasonData()?" · sparat, ofullständigt underlag":""}`;
       summary.innerHTML = `
         <article><span>VISAR LAG</span><strong>${teams.length}</strong></article>
         <article><span>REGISTRERADE SPELARE</span><strong>${new Set(teams.flatMap((team) => team.players.map((player) => Number(player.id)))).size}</strong></article>
@@ -21489,7 +21535,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
     for (let start = 0; start < ids.length && panel.isConnected; start += 45) {
       const urls = ids.slice(start, start + 45).map((id) => `https://sportsgamer.gg/players/${id}`);
       try {
-        const rows = await seasonFetchAll("app_account_player_directory_cache", {
+        const rows = useSavedSeasonData()?(await window.SEH_savedBuildPlayerCards()).filter(r=>r.snapshot_profile&&urls.includes(r.sports_gamer_player_url)):await seasonFetchAll("app_account_player_directory_cache", {
           select: "player_key,display_gamertag,sports_gamer_player_url",
           sports_gamer_player_url: `in.(${urls.join(",")})`
         });
@@ -21520,7 +21566,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
   }
 
   async function loadWinterSeasonConfiguration(base) {
-    const rows = await seasonFetchAll("sportsgamer_team_tournament_stats", {
+    const rows = useSavedSeasonData() ? (await loadSavedSeasonData(base.id)).winterOfficialRows : await seasonFetchAll("sportsgamer_team_tournament_stats", {
       select: "sports_gamer_league_id,official_league_name,sports_gamer_team_id,team_name_in_league,current_global_team_name,team_logo_in_league,current_global_team_logo,group_name,statistics_stage,games_played,wins,losses,overtime_wins,overtime_losses,table_points,goals_for,goals_against,goal_difference,sports_gamer_team_url",
       official_league_name: "ilike.*ECL*27*Winter*",
       order: "sports_gamer_league_id,sports_gamer_team_id,statistics_stage"
@@ -21544,8 +21590,9 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
     const all = season.winterOfficialRows;
     const ids = [...new Set(all.map((row) => Number(row.sports_gamer_team_id)))].filter((id) => Number.isSafeInteger(id) && id > 0);
     const clubs = new Map();
+    const savedClubs=useSavedSeasonData()?(await window.SEH_savedBuildData("clubs")).rows:null;
     for (let start = 0; start < ids.length; start += 100) {
-      const rows = await seasonFetchAll("v_local_team_list", {
+      const rows = savedClubs?savedClubs.filter(club=>(club.sports_gamer_team_ids||[]).some(id=>ids.slice(start,start+100).includes(Number(id)))):await seasonFetchAll("v_local_team_list", {
         select: "team_id,sports_gamer_team_ids,logo_url",
         effective_country: "eq.SE", sports_gamer_team_ids: `ov.{${ids.slice(start, start + 100).join(",")}}`,
         order: "team_id"
@@ -21573,7 +21620,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
         playoff_goals_for: p?.goals_for, playoff_goals_against: p?.goals_against }];
     });
     try {
-      const official = await seasonFetchLeagueSet("v_ehockey_team_tournaments_web_v14", season.leagueIds, {
+      const official = useSavedSeasonData()?(await loadSavedSeasonData(season.id)).teams:await seasonFetchLeagueSet("v_ehockey_team_tournaments_web_v14", season.leagueIds, {
         select: "team_id,league_id,table_position,regular_season_seed,qualified_for_playoffs,playoff_round,playoff_status_code,playoff_status,playoff_best_of,has_playoff_result",
         effective_country: "eq.SE"
       });
