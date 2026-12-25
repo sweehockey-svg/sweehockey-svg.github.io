@@ -16804,6 +16804,8 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
   }
 
   function sehTeamDirectPlayerImage(player){
+    const approved=String(player?.approved_image_url||'').trim();
+    if(/^https:\/\/www\.svenskehockey\.se\//i.test(approved))return approved;
     const sg=String(player?.sports_gamer_player_url||'').trim();
     const match=sg.match(/\/players\/(\d+)(?:\/|$|[?#])/i);
     const raw=String(player?.player_image||'').trim();
@@ -16901,6 +16903,13 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
 
         const team=teamRows[0];
         if(!team)throw new Error(`Lag ${teamId} hittades inte`);
+        let extras=null;
+        if(snapshotRows){
+          try{
+            const response=await fetch(`/data/team-extras-v1/${Math.floor(Number(teamId)/32)}.json`);
+            if(response.ok){const snapshot=await response.json();if(snapshot.version===1)extras=snapshot.teams?.[teamId]||null;}
+          }catch(error){console.warn('Kompletterande lagdata kunde inte hämtas.',error);}
+        }
 
         const uniquePlayers=[];
         const playerSeen=new Set();
@@ -16916,6 +16925,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
           display_gamertag:String(player.display_gamertag||'').trim(),
           player_country:String(player.central_player_country||player.player_country||'SE').trim()||'SE',
           player_image:player.player_image,
+          approved_image_url:extras?.images?.[player.player_key]||'',
           primary_position:String(player.primary_position||'').trim(),
           games:Number(player.career_games)||((Number(player.total_skater_games)||0)+(Number(player.total_goalie_games)||0)),
           skater_games:Number(player.total_skater_games)||0,
@@ -16974,6 +16984,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
           stats:statRows,
           history,
           players,
+          extras,
           podiums:podiumRows.slice().sort((a,b)=>sehTeamDirectChronology(b)-sehTeamDirectChronology(a)),
           summary:{
             seasons:Number(team.league_appearances)||history.length,
@@ -17454,6 +17465,20 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       if(divisionCard) overviewPanel.insertBefore(nativeJersey,divisionCard);
       else if(overviewBio) overviewBio.after(nativeJersey);
       else overviewPanel.prepend(nativeJersey);
+      const extras=sehTeamDirectSourceCache.get(teamId)?.data?.extras;
+      if(extras?.leadership?.length){
+        const leaders=document.createElement('section');
+        leaders.className='dev-section';
+        const first=extras.leadership[0];
+        leaders.innerHTML=`<h3>Senast registrerade kaptener</h3><p>${htmlEscape([first.season_label||first.league_name,first.division].filter(Boolean).join(' · '))}</p>${extras.leadership.map(row=>`<div class="dev-tournament"><strong>${htmlEscape(row.display_gamertag||'')}</strong><b>${htmlEscape(row.captain_role||'')}</b></div>`).join('')}`;
+        overviewPanel.append(leaders);
+      }
+      if(extras?.roster?.players?.length){
+        const roster=document.createElement('section');
+        roster.className='dev-section';
+        roster.innerHTML=`<h3>Registrerad trupp</h3><p>${htmlEscape([extras.roster.edition,extras.roster.source].filter(Boolean).join(' · '))} · Senast sparade uppgifter, kan vara ofullständiga.</p><p>${htmlEscape(extras.roster.players.map(row=>row.display_gamertag).filter(Boolean).join(' · '))}</p>`;
+        overviewPanel.append(roster);
+      }
     }
 
     shell.append(hero,dock);

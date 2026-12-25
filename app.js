@@ -9082,21 +9082,8 @@ function SEH_initTeam() {
       }
     }
 
-    async function fetchLatestLeadership(teamId) {
-      const params = new URLSearchParams({
-        select: "*",
-        team_id: `eq.${teamId}`,
-        order: "captain_role.desc,display_gamertag.asc",
-        limit: "10"
-      });
-
-      try {
-        const rows = await fetchJson(
-          "app_team_latest_leadership_cache",
-          params
-        );
-
-        return rows.map((row) => ({
+    function normalizeTeamLeadership(row) {
+      return ({
           playerKey: row.player_key || "",
           displayGamertag: row.display_gamertag || "Okänd spelare",
           playerCountry: String(row.player_country || "").trim().toUpperCase(),
@@ -9111,7 +9098,24 @@ function SEH_initTeam() {
           division: row.division || "",
           teamNameInTournament: row.team_name_in_tournament || "",
           leadershipDate: row.leadership_date || ""
-        }));
+        });
+    }
+
+    async function fetchLatestLeadership(teamId) {
+      const params = new URLSearchParams({
+        select: "*",
+        team_id: `eq.${teamId}`,
+        order: "captain_role.desc,display_gamertag.asc",
+        limit: "10"
+      });
+
+      try {
+        const rows = await fetchJson(
+          "app_team_latest_leadership_cache",
+          params
+        );
+
+        return rows.map(normalizeTeamLeadership);
       } catch (error) {
         console.warn(
           `${APP_BUILD}: kunde inte hämta lagets senaste kaptener; lagprofilen fortsätter utan sektionen.`,
@@ -11987,6 +11991,18 @@ function SEH_initTeam() {
                 pilot.rows.team[0]?.team_id !== teamId) throw new Error("Ogiltig sparad lagprofil.");
           }
         }
+        let extras = null;
+        if (pilot) {
+          try {
+            const response = await fetch(`/data/team-extras-v1/${Math.floor(teamId / 32)}.json`);
+            if (response.ok) {
+              const snapshot = await response.json();
+              if (snapshot.version === 1) extras = snapshot.teams?.[teamId] || null;
+            }
+          } catch (error) {
+            console.warn("Kompletterande lagdata kunde inte hämtas.", error);
+          }
+        }
         const team = pilot ? normalizeTeam(pilot.rows.team[0]) : await fetchTeam(teamId);
   
         if (!team || team.country !== "SE") {
@@ -12007,7 +12023,7 @@ function SEH_initTeam() {
           dedupeTeamTournaments(pilot.rows.tournaments.map(row => normalizeTournament({...row, name_used_in_tournament: row.tournament_team_name || row.name_used_in_tournament || row.current_name}))),
           pilot.rows.players.map(normalizeAllTimePlayer),
           new Map(pilot.rows.counts.map(row => [Number(row.league_id),number(row.player_count)])),
-          [], [], [], null
+          [], (extras?.leadership || []).map(normalizeTeamLeadership), [], null
         ] : await Promise.all([
           fetchTournaments(team),
           fetchAllTimePlayers(teamId),
@@ -12047,6 +12063,9 @@ function SEH_initTeam() {
           currentSclPlayers
         );
         if (!pilot) await hydrateApprovedPlayerImages(state.allTimePlayers);
+        else if (extras?.images) for (const player of state.allTimePlayers) {
+          player.approvedImageUrl = extras.images[player.playerKey] || "";
+        }
         state.playerCounts = mergeUnlinkedPlayerCounts(
           playerCounts,
           unlinkedTeamPlayers
@@ -12067,12 +12086,26 @@ function SEH_initTeam() {
         applyTournamentFilters();
   
         elements.teamPage.querySelector("[data-team-profile-pilot]")?.remove();
+        elements.teamPage.querySelector("[data-team-roster-snapshot]")?.remove();
         if (pilot) {
           const note = document.createElement("p");
           note.dataset.teamProfilePilot = "true";
-          note.textContent = "Sparad lagstatistik från GitHub. Aktuell trupp, kaptener och spelarbildsändringar ingår ännu inte i denna export.";
+          note.textContent = "Sparad lagstatistik från GitHub. Spelarstatistik, kaptener och registrerade truppuppgifter uppdateras vid ny export.";
           note.style.cssText = "padding:12px;margin:12px 0;color:inherit;background:rgba(127,127,127,.12);";
           elements.teamPage.prepend(note);
+          if (extras?.roster?.players?.length) {
+            const section = document.createElement("section");
+            section.dataset.teamRosterSnapshot = "true";
+            section.style.cssText = "padding:16px;margin:12px 0;background:rgba(127,127,127,.10);border-radius:8px;";
+            const heading = document.createElement("h2");
+            heading.textContent = "Registrerad trupp";
+            const info = document.createElement("p");
+            info.textContent = [extras.roster.edition, extras.roster.source].filter(Boolean).join(" · ") + " · Senast sparade uppgifter, kan vara ofullständiga.";
+            const list = document.createElement("p");
+            list.textContent = extras.roster.players.map(player => player.display_gamertag).filter(Boolean).join(" · ");
+            section.append(heading, info, list);
+            note.after(section);
+          }
         }
         elements.teamPage.hidden = false;
       } catch (error) {
