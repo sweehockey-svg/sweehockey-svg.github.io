@@ -2555,7 +2555,10 @@ function SEH_initPlayers() {
     }
 
     async function fetchDirectory() {
-      if (state.snapshot) return SEH_loadSavedPlayerDirectory();
+      if (state.snapshot) {
+        const rows=await SEH_loadSavedPlayerDirectory();
+        return window.SEH_currentPlayerStatus?.decorateSavedRows ? window.SEH_currentPlayerStatus.decorateSavedRows(rows) : rows;
+      }
       // Historiken behålls, men aktuell status kommer från den delade statusmotorn:
       // aktivt lagbygge/pågående turnering -> lag,
       // aktiv FA-lista -> Free Agent,
@@ -4471,16 +4474,17 @@ function SEH_initPlayer() {
     }
 
     let currentClubRequest = 0;
-    async function hydratePlayerCurrentStatus(playerKey, sportsGamerId) {
+    async function hydratePlayerCurrentStatus(playerKey, sportsGamerId, saved=false) {
       const request = ++currentClubRequest;
       try {
-        const status = await SEH_playerProfileClubStatus(playerKey, sportsGamerId);
+        const status = saved ? await window.SEH_currentPlayerStatus?.getSaved?.(playerKey) : await SEH_playerProfileClubStatus(playerKey, sportsGamerId);
         if (request !== currentClubRequest || !elements.playerCurrentTeam.isConnected) return;
         if (!status) {
-          elements.playerCurrentTeam.textContent = "Aktuellt lag kunde inte hämtas";
+          if (!saved) elements.playerCurrentTeam.textContent = "Aktuellt lag kunde inte hämtas";
           return;
         }
 
+        elements.playerCurrentTeam.title = saved ? "Sparad lagstatus från " + (status.checkedAt ? String(status.checkedAt).slice(0,10) : "senaste exporten") : "";
         elements.playerCurrentTeam.replaceChildren();
         const statusWrap = elements.playerCurrentTeam.closest(".player-profile-team-v123");
         statusWrap?.classList.toggle("is-free-agent", status.kind === "free_agent");
@@ -7239,7 +7243,7 @@ function SEH_initPlayer() {
     function showSnapshotPlayerStatus(row) {
       resetProfileRanking();
       currentClubRequest++;
-      elements.playerCurrentTeam.textContent = row?.teamName || row?.teamCurrentName || row?.latest_team || "Aktuellt lag ej verifierat";
+      elements.playerCurrentTeam.textContent = (row?.teamName || row?.teamCurrentName || row?.latest_team) ? "Senast: " + (row?.teamName || row?.teamCurrentName || row?.latest_team) : "Aktuellt lag ej verifierat";
       if (row?.teamName || row?.teamCurrentName || row?.latest_team) {
         elements.playerCurrentTeam.title = "Senast registrerade klubb i sparad historik, inte verifierad aktuell trupp.";
         renderProfileTeamBrand(row.teamName || row.teamCurrentName || row.latest_team);
@@ -7403,8 +7407,9 @@ function SEH_initPlayer() {
         if (playerSnapshot) {
           const note = document.createElement("p");
           note.dataset.playerSnapshotNote = "true";
-          note.textContent = "Spelarhistorik, meriter och RP-ranking sparade på GitHub. Aktuell lagstatus och egna profiländringar är ännu inte med i exporten.";
+          note.textContent = "Spelarhistorik, meriter, RP-ranking och tillgänglig lagstatus sparade på GitHub. Truppuppgifterna kan vara ofullständiga; egna profiländringar är inte med.";
           void hydrateProfileRanking(playerSnapshot.player_key, directoryRow.display_gamertag);
+          void hydratePlayerCurrentStatus(playerSnapshot.player_key, null, true);
           note.style.cssText = "padding:12px;margin:12px 0;background:rgba(127,127,127,.12);";
           elements.playerPage.prepend(note);
         }
@@ -12133,6 +12138,10 @@ function SEH_initTeam() {
           } catch (error) {
             console.warn("Kompletterande lagdata kunde inte hämtas.", error);
           }
+        }
+        if (pilot && window.SEH_currentPlayerStatus?.getSavedRoster) {
+          const roster=await window.SEH_currentPlayerStatus.getSavedRoster(teamId);
+          if(roster)extras={...(extras||{}),roster};
         }
         const team = pilot ? normalizeTeam(pilot.rows.team[0]) : await fetchTeam(teamId);
   

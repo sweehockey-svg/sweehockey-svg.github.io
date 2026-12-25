@@ -335,14 +335,57 @@
     });
   }
 
+  // Static public status is intentionally partial: absence is not evidence of no team.
+  let savedPromise = null;
+  function loadSavedSnapshot() {
+    if (!savedPromise) {
+      savedPromise = fetch('/data/player-profiles-v1/current-status-v1.json')
+        .then(response => { if (!response.ok) throw Error('Sparad lagstatus HTTP '+response.status); return response.json(); })
+        .then(data => {
+          if (data.version !== 1 || !data.statuses || !data.rosters || !data.partial) throw Error('Ogiltig sparad lagstatus');
+          return data;
+        }).catch(error => {savedPromise=null; console.warn('[Svensk eHockey] Sparad lagstatus saknas',error);return null;});
+    }
+    return savedPromise;
+  }
+  function statusFromSaved(data,playerKey){
+    const key=clean(playerKey);
+    if(!/^[a-f0-9]{32,64}$/.test(key))return null;
+    const status=data?.statuses?.[key];
+    if(!status||status.playerKey!==key)return null;
+    if(status.kind==='free_agent'&&status.expiresAt&&Number.isFinite(Date.parse(status.expiresAt))&&Date.parse(status.expiresAt)<=Date.now())return null;
+    return {...status};
+  }
+  async function getSaved(playerKey) {
+    return statusFromSaved(await loadSavedSnapshot(),playerKey);
+  }
+  async function decorateSavedRows(rows) {
+    const data=await loadSavedSnapshot();
+    return (Array.isArray(rows)?rows:[]).map(row=>{
+      const status=statusFromSaved(data,row.player_key||row.key);
+      if(!status)return {...row,current_status:'unknown',current_team_name:'',current_team_id:null,current_team_logo:'',current_team_href:'',current_status_source:'saved_unknown'};
+      return {...row,current_status:status.kind,current_team_name:status.teamName,current_team_id:status.teamId,current_team_logo:status.logoName,
+        current_team_href:status.href,current_team_division:status.division,current_status_source:status.source,current_status_checked_at:status.checkedAt};
+    });
+  }
+  async function getSavedRoster(teamId){
+    const id=Number(teamId);
+    if(!Number.isSafeInteger(id)||id<1)return null;
+    return (await loadSavedSnapshot())?.rosters?.[String(id)]||null;
+  }
   function invalidate() {
     cache = null;
+    savedPromise = null;
   }
 
   window.SEH_currentPlayerStatus = {
     load,
     get,
     decorateRows,
+    loadSavedSnapshot,
+    getSaved,
+    decorateSavedRows,
+    getSavedRoster,
     invalidate,
     isSecContext
   };

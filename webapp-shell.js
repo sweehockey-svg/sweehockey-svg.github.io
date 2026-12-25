@@ -8297,6 +8297,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
         const snapshot=await response.json();
         if(snapshot.version!==1||snapshot.player_key!==key||!Array.isArray(snapshot.directory)||!snapshot.directory.length||
           !snapshot.directory.every(row=>row.player_key===key)||!Array.isArray(snapshot.history))return null;
+        snapshot.savedCurrentStatus=await window.SEH_currentPlayerStatus?.getSaved?.(key)||null;
         return snapshot;
       }catch(error){console.warn('Sparad spelarprofil kunde inte hämtas.',error);return null;}
     })();
@@ -8321,11 +8322,12 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       sehLoadStaticPlayerSnapshot(sehFastProfileRouteKey()).then(snapshot=>{
         if(route().kind!=='player'||location.hash!==routeAtStart)return;
         if(snapshot){
-          const row=snapshot.directory[0];
+          const row=snapshot.directory[0],status=snapshot.savedCurrentStatus;
+          const team=status?.kind==='team'?status.teamName:status?.kind==='free_agent'?'Free Agent':row.latest_team?'Senast: '+row.latest_team:'Lagstatus okänd';
           const data={href:routeAtStart,key:snapshot.player_key,name:row.display_gamertag,position:row.primary_position,
-            photo:snapshot.approved_image_url||row.player_image||'',latestTeam:row.latest_team||'',latestSeason:row.latest_season||'',
+            photo:snapshot.approved_image_url||row.player_image||'',latestTeam:team,latestSeason:row.latest_season||'',
             history:Array.isArray(row.competitions)?row.competitions.join(' · '):String(row.competitions||''),games:row.career_games};
-          sehRememberFastProfileNav(data,zeroTeamLogoUrl(data.latestTeam),null);
+          sehRememberFastProfileNav(data,status?.kind==='team'?zeroTeamLogoUrl(status.teamName):'',null);
           sehPrepareNativePlayerSource();
           showFastPlayerProfilePreview();
           scheduleAdaptiveContent(0);
@@ -10199,7 +10201,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
 
   /* ===== SPELARE V6: DIREKT FRÅN SERVERCACHE, INGEN DOM-SKRAPNING ===== */
   const SEH_PLAYER_PAGE_SIZE=20;
-  const SEH_PLAYER_IMPL_VERSION='directory-card-v6-github-ranking';
+  const SEH_PLAYER_IMPL_VERSION='directory-card-v7-github-status';
   const SEH_PLAYER_BATCH_SIZE=100;
   const SEH_PLAYER_DIRECTORY_ENDPOINT='https://oujqnvrczdavqbqaavuh.supabase.co/functions/v1/app-player-directory?key=seh-player-directory-2026-v1&v=3';
   const SEH_PLAYER_RANKING_ENDPOINT='https://oujqnvrczdavqbqaavuh.supabase.co/functions/v1/app-player-ranking?key=seh-player-ranking-2026-v1&v=11';
@@ -10657,7 +10659,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
         : currentStatus==='unknown'
           ? (latestHistoricalTeam?'Senast: '+latestHistoricalTeam:'Lagstatus okänd')
           : 'Inget aktuellt lag';
-    const latestTeam=currentStatus==='unknown'?latestHistoricalTeam:currentTeam;
+    const latestTeam=currentTeam;
     const latest=[latestSeason,currentTeam].filter(Boolean).join(' · ');
     const clubs=zeroNumber(row.club_count);
     const games=zeroNumber(row.career_games);
@@ -10772,7 +10774,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
       if(sehZeroPlayer.directoryFullyLoaded&&sehZeroPlayer.all.length)return Promise.resolve(sehZeroPlayer.all);
       if(sehZeroPlayer.directoryPromise)return sehZeroPlayer.directoryPromise;
       const load=window.SEH_loadSavedPlayerDirectory||(()=>fetch('/data/player-profiles-v1/directory-se-v1.json').then(r=>{if(!r.ok)throw Error('Sparat register HTTP '+r.status);return r.json();}).then(data=>{if(data.version!==1||!Array.isArray(data.rows)||!data.rows.length)throw Error('Ogiltigt sparat register');return data.rows;}));
-      sehZeroPlayer.directoryPromise=load().then(raw=>{
+      sehZeroPlayer.directoryPromise=load().then(raw=>window.SEH_currentPlayerStatus?.decorateSavedRows ? window.SEH_currentPlayerStatus.decorateSavedRows(raw) : raw).then(raw=>{
         const rows=zeroNormalizeDirectoryBatch(raw);
         if(!rows.length)throw Error('Tomt sparat spelarregister');
         sehZeroPlayer.all=rows;
@@ -15042,20 +15044,22 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
     const teamBrand=main.querySelector('.seh-player-team-brand');
     const fastProfileData=sehReadFastProfileNav();
     const directLatestForHero=[...directHistoryRows].sort((a,b)=>sehHistoryChronologyMs(b)-sehHistoryChronologyMs(a))[0]||null;
-    const teamName=clean(
-      directLatestForHero?.team_name_in_tournament||
-      fastProfileData?.latestTeam||
+    const savedProfile=directHistoryState?.snapshot;
+    const savedStatus=savedProfile?.savedCurrentStatus;
+    const teamName=clean(savedProfile
+      ? (savedStatus?.kind==='team'?savedStatus.teamName:savedStatus?.kind==='free_agent'?'Free Agent':
+         (savedProfile.directory?.[0]?.latest_team||directLatestForHero?.team_name_in_tournament)?'Senast: '+(savedProfile.directory?.[0]?.latest_team||directLatestForHero?.team_name_in_tournament):'Lagstatus okänd')
+      : (directLatestForHero?.team_name_in_tournament||fastProfileData?.latestTeam||
       main.querySelector('.seh-player-team-brand-pill')?.textContent||
-      main.querySelector('#playerCurrentTeam')?.textContent||
-      ''
-    );
-    const teamLogo=
-      fastProfileData?.teamLogo||
+      main.querySelector('#playerCurrentTeam')?.textContent||''));
+    const teamLogo=savedProfile
+      ? (savedStatus?.kind==='team'?zeroTeamLogoUrl(savedStatus.teamName):'')
+      : (fastProfileData?.teamLogo||
       teamBrand?.querySelector('img')?.currentSrc||
       teamBrand?.querySelector('img')?.src||
       main.querySelector('#playerCurrentTeam img')?.currentSrc||
       main.querySelector('#playerCurrentTeam img')?.src||
-      zeroTeamLogoUrl(teamName);
+      zeroTeamLogoUrl(teamName));
     const playerName=clean(directHistoryState?.snapshot?.directory?.[0]?.display_gamertag||nameEl.textContent||'Spelare');
     const allText=clean(main.innerText||'');
 
@@ -17038,6 +17042,10 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
           }catch(error){console.warn('Kompletterande lagdata kunde inte hämtas.',error);}
         }
 
+        if(snapshotRows&&window.SEH_currentPlayerStatus?.getSavedRoster){
+          const roster=await window.SEH_currentPlayerStatus.getSavedRoster(teamId);
+          if(roster)extras={...(extras||{}),roster};
+        }
         const uniquePlayers=[];
         const playerSeen=new Set();
         for(const row of playerRows){
