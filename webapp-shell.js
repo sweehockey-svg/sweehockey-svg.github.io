@@ -8270,7 +8270,7 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
           const index=await response.json();
           const slug=routeKey.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('sv-SE').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
           if(index.version!==1)return null;
-          key=index.players?.[slug]||'';
+          key=index.players?.[slug]||index.players?.[slug.replace(/-/g,'')]||'';
         }
         if(!/^[a-f0-9]{32,128}$/i.test(key))return null;
         const response=await fetch(`/data/player-profiles-v1/${key.slice(0,2)}/${key}.json`);

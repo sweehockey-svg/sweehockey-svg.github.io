@@ -7163,7 +7163,8 @@ function SEH_initPlayer() {
           if (!indexResponse.ok) return null;
           const index = await indexResponse.json();
           if (index.version !== 1) return null;
-          key = index.players?.[SEH_playerSlug(routeValue)] || "";
+          const slug = String(routeValue).trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+          key = index.players?.[slug] || index.players?.[slug.replace(/-/g,"")] || "";
         }
         if (!/^[a-f0-9]{32,128}$/i.test(key)) return null;
         const response = await fetch(`/data/player-profiles-v1/${key.slice(0,2)}/${key}.json`);
