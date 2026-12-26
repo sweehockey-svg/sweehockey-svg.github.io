@@ -21375,7 +21375,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       const snapshot=season.id==="ecl27winter"?await SEH_fetchWinterRosters().catch(()=>null):null;
       if(!view.isConnected)return;
       initializeSeasonTransfers(view,{overgangar:seasonSupabaseTransferRows(data.transfers)},snapshot);
-      status.textContent=(data.transfers.length?"Svenska spelarbyten":"Inga byten i sparat underlag")+" · "+label;
+      status.textContent=(data.transfers.length?"Svenska spelarbyten":"Inga byten i sparat underlag")+" · "+(data.source==="seh-approved-ea-snapshots"?"Sparad övergångshistorik · ingen ny SG-hämtning":label);
     }else if(section==="teams"){
       const teams=season.winterOfficialRows?await loadWinterOfficialTeamRows(season):data.teams;
       if(!view.isConnected)return;
