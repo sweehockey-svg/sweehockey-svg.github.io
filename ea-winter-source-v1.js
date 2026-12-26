@@ -59,7 +59,7 @@
           }out.players.push(mapped);
         }
       }
-      for(const [phase,data]of Object.entries(pair))for(const m of data.matches){const ts=m.teams.map(t=>teams.get(t));if(ts.some(t=>!t))throw Error('Okänd klubb i EA-match');const swedish=ts.filter(t=>t.country==='SE');if(!swedish.length)continue;out.matches.push({season_id:'ecl27winter',match_id:m.id,league_id:league,division,stage:phase==='group'?'gruppspel':'slutspel',group_name:grouped.get(m.teams[0])||'',played_at:m.date,home_team:ts[0].name,away_team:ts[1].name,home_score:m.goals[0],away_score:m.goals[1],overtime:m.finish==='overtime'?'OT':'',swedish_team:swedish.map(t=>t.name).join(' / '),goals_summary:null,ea_match_url:SITE+'/matcher/'+encodeURIComponent(m.id)+'?t='+id+'&phase=all',ea_date_kind:m.dateKind,ea_source:m.source?.type||'ea'});}
+      for(const [phase,data]of Object.entries(pair))for(const m of data.matches){const ts=m.teams.map(t=>teams.get(t));if(ts.some(t=>!t))throw Error('Okänd klubb i EA-match');const swedish=ts.filter(t=>t.country==='SE');if(!swedish.length)continue;out.matches.push({season_id:'ecl27winter',match_id:m.id,league_id:league,division,stage:phase==='group'?'gruppspel':'slutspel',group_name:grouped.get(m.teams[0])||'',played_at:m.date,home_team:ts[0].name,away_team:ts[1].name,home_score:m.goals[0],away_score:m.goals[1],overtime:m.finish==='overtime'?'OT':'',swedish_team:swedish.map(t=>t.name).join(' / '),ea_swedish_teams:swedish.map(t=>t.name),goals_summary:null,ea_match_url:SITE+'/matcher/'+encodeURIComponent(m.id)+'?t='+id+'&phase=all',ea_date_kind:m.dateKind,ea_source:m.source?.type||'ea'});}
     }
     out.matches.sort((a,b)=>String(b.played_at).localeCompare(String(a.played_at)));return out;
   }

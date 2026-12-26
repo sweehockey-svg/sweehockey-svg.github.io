@@ -20158,7 +20158,8 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
         svensktLag: row.swedish_team,
         goalsSummary: row.goals_summary,
         eaMatchUrl:row.ea_match_url,
-        eaDateKind:row.ea_date_kind
+        eaDateKind:row.ea_date_kind,
+        swedishTeams:row.ea_swedish_teams
       };
     });
   }
@@ -20676,13 +20677,13 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
 
       const playoffCount = rows.filter(isPlayoff).length;
       const overtimeCount = rows.filter((match) => Boolean(match.ot)).length;
-      const swedishTeams = new Set(rows.map((match) => match.svensktLag).filter(Boolean)).size;
+      const swedishTeams = new Set(rows.flatMap((match) => match.swedishTeams || [match.svensktLag]).filter(Boolean)).size;
       summary.innerHTML = `<strong>${rows.length}</strong><span>matcher · ${swedishTeams} svenska lag · ${playoffCount} slutspelsmatcher · ${overtimeCount} avgjorda i OT</span>`;
       host.innerHTML = rows.length ? rows.map((match) => {
         const home = seasonText(match.homeTeam);
         const away = seasonText(match.awayTeam);
-        const homeSwedish = home === match.svensktLag;
-        const awaySwedish = away === match.svensktLag;
+        const homeSwedish = (match.swedishTeams || [match.svensktLag]).includes(home);
+        const awaySwedish = (match.swedishTeams || [match.svensktLag]).includes(away);
         const hasScore = match.homeScore !== null && match.homeScore !== undefined && match.awayScore !== null && match.awayScore !== undefined;
         const stageLabel = seasonText(match.stage, "Match");
         return `
