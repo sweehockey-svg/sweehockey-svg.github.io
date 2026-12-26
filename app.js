@@ -20978,7 +20978,43 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
     render();
   }
 
-  function initializeSeasonStatistics(view, playerRows, teamRows, legacy, rawTeamRows = []) {
+
+  // Position data is verified against the exact saved tournament totals before use.
+  function seasonDefenseKey(row, stage){
+    return JSON.stringify([row.player_key,Number(row.league_id),String(row.team_name_in_tournament||"").trim().toLocaleLowerCase("sv-SE"),stage]);
+  }
+  function seasonDefenseBasis(row,stage){
+    const value=key=>seasonNumber(row[stage+"_"+key]);
+    return {gp:value("skater_games"),goals:value("goals"),assists:value("assists"),points:value("points"),penalties:value("penalty_minutes")};
+  }
+  function seasonVerifiedDefense(row,stage,lookup){
+    const entry=lookup?.get(seasonDefenseKey(row,stage));
+    if(!entry)return null;
+    const basis=seasonDefenseBasis(row,stage);
+    const keys=Object.keys(basis);
+    if(!keys.every(k=>Number.isSafeInteger(entry.basis?.[k])&&entry.basis[k]===basis[k]&&Number.isSafeInteger(entry.defense?.[k])&&entry.defense[k]>=0&&entry.defense[k]<=basis[k]))return null;
+    if(entry.defense.points!==entry.defense.goals+entry.defense.assists)return null;
+    return entry.defense;
+  }
+  async function loadSeasonDefenseData(id){
+    if(id!=="ecl27winter")return null;
+    try{
+      const response=await fetch("/data/seasons-v1/"+id+"-positions.json",{cache:"no-cache"});
+      if(!response.ok)throw Error("Positionsdata saknas");
+      const data=await response.json();
+      if(data.version!==1||data.season_id!==id||!Array.isArray(data.rows))throw Error("Ogiltig positionsdata");
+      const lookup=new Map();
+      for(const row of data.rows){
+        if(!row||!row.player_key||!["regular","playoff"].includes(row.stage))continue;
+        const key=seasonDefenseKey({...row,team_name_in_tournament:row.team},row.stage);
+        if(lookup.has(key))throw Error("Duplicerad positionsstatistik");
+        lookup.set(key,row);
+      }
+      return lookup;
+    }catch(error){console.warn("Positionsstatistik kunde inte hämtas:",error);return new Map();}
+  }
+
+  function initializeSeasonStatistics(view, playerRows, teamRows, legacy, rawTeamRows = [], defenseLookup = null) {
     const stage = view.querySelector("#seasonStatsStage");
     const role = view.querySelector("#seasonStatsRole");
     const division = view.querySelector("#seasonStatsDivision");
@@ -21120,7 +21156,8 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
         const archived = legacyPlayer(stageName, legacyKind, division, row) ||
           (config.kind === "defender" ? legacyPlayer(stageName, "skaters", division, row) : null);
         const goalie = config.kind === "goalie";
-        const gp = seasonNumber(row[`${prefix}_${goalie ? "goalie" : "skater"}_games`] ?? archived?.gp);
+        const defense = config.kind === "defender" ? seasonVerifiedDefense(row,prefix,defenseLookup) : null;
+        const gp = defense?.gp ?? seasonNumber(row[`${prefix}_${goalie ? "goalie" : "skater"}_games`] ?? archived?.gp);
         const saves = seasonNumber(row[`${prefix}_goalie_saves`] ?? archived?.sv);
         const shots = seasonNumber(row[`${prefix}_goalie_shots_against`]);
         const goalsAllowed = seasonNumber(row[`${prefix}_goalie_goals_allowed`]);
@@ -21140,10 +21177,10 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
           team: seasonTeamName(row),
           division,
           gp,
-          goals: seasonNumber(row[`${prefix}_goals`] ?? archived?.g),
-          assists: seasonNumber(row[`${prefix}_assists`] ?? archived?.a),
-          points: seasonNumber(row[`${prefix}_points`] ?? archived?.p),
-          penalties: seasonNumber(row[`${prefix}_penalty_minutes`] ?? archived?.pen),
+          goals: defense?.goals ?? seasonNumber(row[`${prefix}_goals`] ?? archived?.g),
+          assists: defense?.assists ?? seasonNumber(row[`${prefix}_assists`] ?? archived?.a),
+          points: defense?.points ?? seasonNumber(row[`${prefix}_points`] ?? archived?.p),
+          penalties: defense?.penalties ?? seasonNumber(row[`${prefix}_penalty_minutes`] ?? archived?.pen),
           saves,
           savePercentage: (saves + goalsAllowed) > 0
             ? 100 * saves / (saves + goalsAllowed)
@@ -21155,7 +21192,8 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
           shutouts: seasonNumber(row[`${prefix}_goalie_shutouts`] ?? archived?.so),
           dim: seasonNumber(archived?.dim),
           matchShare: matches > 0 ? 100 * gp / matches : seasonNumber(archived?.matchSharePct),
-          isDefender: position === "LD" || position === "RD" || Boolean(legacyPlayer(stageName, "defenders", division, row)),
+          defenseVerified: Boolean(defense),
+          isDefender: defense ? defense.gp > 0 : position === "LD" || position === "RD" || Boolean(legacyPlayer(stageName, "defenders", division, row)),
           teamLogo: seasonText(archived?.teamLogo, ""),
           portraitId: sportsGamerId,
           playerImage: SEH_playerImageUrl(sportsGamerId)
@@ -21225,7 +21263,12 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       const leaders = ranking.slice(0, 3);
       const maxStat = Math.max(...leaders.map((player) => Math.abs(player.statValue)), 1);
       const stageLabel = stageName === "playoffs" ? "Slutspel" : "Grundserie";
-      title.innerHTML = `<span>${escapeHtml(stageLabel.toUpperCase())}</span><h4>${escapeHtml(divisionLabels[division.value])} ${escapeHtml(currentRole.label)} – ${escapeHtml(config.label)}</h4>${config.rate ? `<p>Minst 50 % av lagets matcher krävs för den här topplistan.</p>` : ""}`;
+      const positionalMode=role.value==="defender"&&defenseLookup!==null;
+      const playedRows=positionalMode?playerRows.filter(row=>normalKey(seasonDivision(row))===division.value&&seasonDefenseBasis(row,stageName==="playoffs"?"playoff":"regular").gp>0):[];
+      const checkedRows=playedRows.filter(row=>seasonVerifiedDefense(row,stageName==="playoffs"?"playoff":"regular",defenseLookup)).length;
+      const positionNote=positionalMode&&checkedRows<playedRows.length?`<p>Positionsdata verifierad för ${checkedRows}/${playedRows.length} utespelare. * Preliminär säsongstotal där backmatcher ännu inte kunnat separeras.</p>`:"";
+      const provisional=player=>positionalMode&&!player.defenseVerified?" *":"";
+      title.innerHTML = `<span>${escapeHtml(stageLabel.toUpperCase())}</span><h4>${escapeHtml(divisionLabels[division.value])} ${escapeHtml(currentRole.label)} – ${escapeHtml(config.label)}</h4>${config.rate ? `<p>Minst 50 % av lagets matcher krävs för den här topplistan.</p>` : ""}${positionNote}`;
       top3.innerHTML = leaders.length ? leaders.map((player, index) => `
         <article class="season-top3-card${index === 0 ? " is-winner" : ""}">
           <span class="season-top3-medal">${index + 1}</span>
@@ -21237,7 +21280,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
             </div>
             <div class="season-top3-content">
               <div class="season-top3-content-logo" data-season-stat-logo data-team-name="${escapeHtml(player.team)}" data-logo-url="${escapeHtml(player.teamLogo)}"></div>
-              <div class="season-top3-copy"><strong class="season-top3-player-name${seasonTop3NameClass(player.name)}">${seasonProfileLink({ name: player.name, profileKey: player.row.player_key })}</strong><small>${escapeHtml(player.team)}</small><b class="season-top3-value${config.short === "SV%" ? " season-top3-value--svp" : ""}">${escapeHtml(formatTop3Value(player.statValue, config))} <em>${escapeHtml(config.short)}</em></b></div>
+              <div class="season-top3-copy"><strong class="season-top3-player-name${seasonTop3NameClass(player.name)}">${seasonProfileLink({ name: player.name, profileKey: player.row.player_key })}${provisional(player)}</strong><small>${escapeHtml(player.team)}</small><b class="season-top3-value${config.short === "SV%" ? " season-top3-value--svp" : ""}">${escapeHtml(formatTop3Value(player.statValue, config))} <em>${escapeHtml(config.short)}</em></b></div>
               <dl>${role.value === "goalie"
                 ? `<div><dt>GP</dt><dd>${player.gp}</dd></div><div><dt>Vinster</dt><dd>${player.wins}</dd></div><div><dt>Nollor</dt><dd>${player.shutouts}</dd></div>`
                 : `<div><dt>GP</dt><dd>${player.gp}</dd></div><div><dt>Mål</dt><dd>${player.goals}</dd></div><div><dt>Assist</dt><dd>${player.assists}</dd></div>`}</dl>
@@ -21254,7 +21297,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
         const bv = config.value(b);
         return (config.ascending ? av - bv : bv - av) || b.gp - a.gp || a.name.localeCompare(b.name, "sv");
       });
-      table.innerHTML = `<div class="season-table-wrap"><table class="season-data-table season-stat-table"><thead><tr><th>#</th><th>Spelare</th><th>Lag</th>${columns.map(({ key, config: item }) => `<th><button type="button" data-season-stat-sort="${escapeHtml(key)}" class="${key === sortKey ? "is-active" : ""}">${escapeHtml(item.short)}</button></th>`).join("")}</tr></thead><tbody>${tableRows.length ? tableRows.map((player, index) => `<tr><td><span class="season-stat-rank">${index + 1}</span></td><td class="season-stat-player">${seasonProfileLink({ name: player.name, profileKey: player.row.player_key })}</td><td><div class="season-stat-team"><span class="season-stat-team__logo" data-season-stat-logo data-team-name="${escapeHtml(player.team)}" data-logo-url="${escapeHtml(player.teamLogo)}"></span><span class="season-stat-team__name">${escapeHtml(player.team)}</span></div></td>${columns.map(({ config: item }) => `<td>${escapeHtml(formatValue(item.value(player), item))}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${columns.length + 3}">Ingen statistik matchar filtret.</td></tr>`}</tbody></table></div>`;
+      table.innerHTML = `<div class="season-table-wrap"><table class="season-data-table season-stat-table"><thead><tr><th>#</th><th>Spelare</th><th>Lag</th>${columns.map(({ key, config: item }) => `<th><button type="button" data-season-stat-sort="${escapeHtml(key)}" class="${key === sortKey ? "is-active" : ""}">${escapeHtml(item.short)}</button></th>`).join("")}</tr></thead><tbody>${tableRows.length ? tableRows.map((player, index) => `<tr><td><span class="season-stat-rank">${index + 1}</span></td><td class="season-stat-player">${seasonProfileLink({ name: player.name, profileKey: player.row.player_key })}${provisional(player)}</td><td><div class="season-stat-team"><span class="season-stat-team__logo" data-season-stat-logo data-team-name="${escapeHtml(player.team)}" data-logo-url="${escapeHtml(player.teamLogo)}"></span><span class="season-stat-team__name">${escapeHtml(player.team)}</span></div></td>${columns.map(({ config: item }) => `<td>${escapeHtml(formatValue(item.value(player), item))}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${columns.length + 3}">Ingen statistik matchar filtret.</td></tr>`}</tbody></table></div>`;
       table.querySelectorAll("[data-season-stat-sort]").forEach((button) => button.addEventListener("click", () => {
         sortKey = button.dataset.seasonStatSort || currentRole.defaultSort;
         render();
@@ -21322,7 +21365,9 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       status.textContent="Svenska lag och slutspelsresultat · "+label;
     }else if(section==="statistics"){
       if(!data.players.length&&!season.winterOfficialRows)throw Error("Ingen svensk spelarstatistik i sparat underlag. "+label);
-      initializeSeasonStatistics(view,seasonRowsWithDivisionFallback(data.players,season),seasonRowsWithDivisionFallback(data.teams,season),seasonSupabaseMetricsLegacy(data.metrics),data.rawTeamRows);
+      const defenseLookup=await loadSeasonDefenseData(season.id);
+      if(!view.isConnected)return;
+      initializeSeasonStatistics(view,seasonRowsWithDivisionFallback(data.players,season),seasonRowsWithDivisionFallback(data.teams,season),seasonSupabaseMetricsLegacy(data.metrics),data.rawTeamRows,defenseLookup);
       status.textContent="Svensk spelarstatistik"+(data.metrics.length?" och DIM":"")+" · "+label;
     }
   }

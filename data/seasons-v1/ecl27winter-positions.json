@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "season_id": "ecl27winter",
+  "rows": [
+    {
+      "player_key": "baea4ae62f830707f06b487da0732120a4abcce8812a64a3b3ffbda41f20cf54",
+      "league_id": 541,
+      "team": "Brynäs IF Esport",
+      "stage": "regular",
+      "basis": {
+        "gp": 16,
+        "goals": 5,
+        "assists": 23,
+        "points": 28,
+        "penalties": 4
+      },
+      "defense": {
+        "gp": 14,
+        "goals": 3,
+        "assists": 21,
+        "points": 24,
+        "penalties": 2
+      },
+      "source": "sportsgamer-public-match-history"
+    }
+  ]
+}
