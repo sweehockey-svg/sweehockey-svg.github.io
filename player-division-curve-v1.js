@@ -1,5 +1,7 @@
 (() => {
   'use strict';
+  if (window.__SEH_DIVISION_CURVE_V1__) return;
+  window.__SEH_DIVISION_CURVE_V1__ = true;
 
   const PROFILE_KEY = 'seh_app_my_profile_v1';
   const PUBLIC_ID = 'seh-player-division-journey';
@@ -15,6 +17,29 @@
   let publicLoadToken = 0;
   let myLoadToken = 0;
   const historyCache = new Map();
+  let savedIndexPromise = null;
+
+  function useSaved() {
+    return new URLSearchParams(location.search).get('historySource') !== 'supabase';
+  }
+
+  function validKey(value) {
+    return /^[a-f0-9]{32,64}$/i.test(String(value || ''));
+  }
+
+  async function readSavedJson(path) {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error('Sparad divisionsresa: HTTP ' + response.status);
+    return response.json();
+  }
+
+  function savedIndex() {
+    if (!savedIndexPromise) savedIndexPromise = readSavedJson('/data/player-profiles-v1/index.json').then(data => {
+      if (data.version !== 1 || !data.players || typeof data.players !== 'object') throw new Error('Ogiltigt sparat spelarindex');
+      return data.players;
+    }).catch(error => { savedIndexPromise = null; throw error; });
+    return savedIndexPromise;
+  }
 
   function cfg() {
     return window.SEH_CONFIG || window.EHOCKEY_CONFIG || window.APP_CONFIG || window.config || {};
@@ -64,7 +89,7 @@
   }
 
   function isRealEclDivisionRow(row) {
-    if (String(row?.competition_name || '').trim().toUpperCase() !== 'ECL') return false;
+    if (String(row?.competition_code || row?.competition_name || '').trim().toUpperCase() !== 'ECL') return false;
     if (!normalizeDivision(row?.division)) return false;
     if (rowGames(row) <= 0) return false;
     const text = String(row?.league_name || '').toLowerCase();
@@ -135,8 +160,16 @@
   async function loadHistory(playerKey) {
     const key = String(playerKey || '').trim();
     if (!key) return [];
-    if (historyCache.has(key)) return historyCache.get(key);
+    const saved = useSaved();
+    const cacheKey = (saved ? 'saved:' : 'live:') + key;
+    if (historyCache.has(cacheKey)) return historyCache.get(cacheKey);
     const promise = (async () => {
+      if (saved) {
+        if (!validKey(key)) throw new Error('Ogiltig sparad spelaridentitet');
+        const profile = await readSavedJson('/data/player-profiles-v1/' + key.slice(0, 2) + '/' + key + '.json');
+        if (profile.version !== 1 || profile.player_key !== key || !Array.isArray(profile.history)) throw new Error('Ogiltig sparad spelarhistorik');
+        return normalizeHistory(profile.history);
+      }
       const sb = getClient();
       if (!sb) throw new Error('Supabase saknas');
       const result = await sb
@@ -147,23 +180,34 @@
       if (result.error) throw result.error;
       return normalizeHistory(result.data || []);
     })();
-    historyCache.set(key, promise);
+    historyCache.set(cacheKey, promise);
     try {
       return await promise;
     } catch (error) {
-      historyCache.delete(key);
+      historyCache.delete(cacheKey);
       throw error;
     }
   }
 
   function currentRoutePlayerValue() {
     const match = String(location.hash || '').match(/^#\/spelare\/([^?]+)/i);
-    return match ? decodeURIComponent(match[1]) : '';
+    if (!match) return '';
+    try { return decodeURIComponent(match[1]); } catch (_) { return match[1]; }
   }
 
   async function resolvePublicPlayerKey() {
+    const query = String(location.hash || '').split('?')[1] || '';
+    const hint = String(new URLSearchParams(query).get('pk') || '').trim();
+    if (validKey(hint)) return hint.toLowerCase();
     const routeValue = currentRoutePlayerValue();
-    if (/^[a-f0-9]{40,}$/i.test(routeValue)) return routeValue;
+    if (validKey(routeValue)) return routeValue.toLowerCase();
+    if (useSaved()) {
+      if (!routeValue) return '';
+      const index = await savedIndex();
+      const slug = routeValue.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+      const key = String(index[slug] || index[slug.replace(/-/g, '')] || '');
+      return validKey(key) ? key.toLowerCase() : '';
+    }
     const name = String(document.querySelector('#playerName')?.textContent || '').trim();
     if (!name) return '';
     const sb = getClient();
@@ -278,36 +322,41 @@
       overview.appendChild(host);
     }
 
-    let token = 0;
+    if (host.dataset.routeKey === routeSnapshot && (host.dataset.ready === '1' || host.dataset.routeLoading === '1')) return;
+    const token = ++publicLoadToken;
+    host.dataset.routeKey = routeSnapshot;
+    host.dataset.routeLoading = '1';
+    host.dataset.ready = '0';
+    host.hidden = false;
     try {
       const playerKey = await resolvePublicPlayerKey();
-      if (String(location.hash || '') !== routeSnapshot || !host.isConnected) return;
+      if (token !== publicLoadToken || String(location.hash || '') !== routeSnapshot || !host.isConnected) return;
       if (!playerKey) {
-        host.remove();
+        host.hidden = true;
+        host.dataset.ready = '1';
         return;
       }
-      if (host.dataset.playerKey === playerKey && host.dataset.ready === '1') return;
-      if (host.dataset.loadingKey === playerKey) return;
-      token = ++publicLoadToken;
       host.dataset.loadingKey = playerKey;
-      host.dataset.ready = '0';
       host.innerHTML = '<div class="seh-div-loading">Hämtar divisionsresa…</div>';
       const rows = await loadHistory(playerKey);
-      if (token !== publicLoadToken || !host.isConnected) return;
-      if (!rows.length) {
-        host.remove();
-        return;
-      }
+      if (token !== publicLoadToken || String(location.hash || '') !== routeSnapshot || !host.isConnected) return;
       host.dataset.playerKey = playerKey;
       host.dataset.ready = '1';
-      delete host.dataset.loadingKey;
+      if (!rows.length) {
+        host.hidden = true;
+        return;
+      }
       host.innerHTML = publicCardMarkup(rows);
     } catch (error) {
       console.warn('[Svensk eHockey] Spelarens divisionskurva kunde inte laddas', error);
-      if ((token && token !== publicLoadToken) || !host.isConnected) return;
-      delete host.dataset.loadingKey;
-      host.dataset.ready = '0';
+      if (token !== publicLoadToken || String(location.hash || '') !== routeSnapshot || !host.isConnected) return;
+      host.dataset.ready = '1';
       host.innerHTML = '<div class="seh-div-empty">Divisionsresan kunde inte laddas just nu.</div>';
+    } finally {
+      if (token === publicLoadToken && host.dataset.routeKey === routeSnapshot) {
+        delete host.dataset.routeLoading;
+        delete host.dataset.loadingKey;
+      }
     }
   }
 
@@ -338,16 +387,17 @@
       token = ++myLoadToken;
       host.dataset.loadingKey = playerKey;
       host.dataset.ready = '0';
+      host.hidden = false;
       host.innerHTML = '<div class="seh-div-loading seh-div-loading--my">Hämtar din divisionsresa…</div>';
       const rows = await loadHistory(playerKey);
       if (token !== myLoadToken || !host.isConnected) return;
-      if (!rows.length) {
-        host.remove();
-        return;
-      }
       host.dataset.playerKey = playerKey;
       host.dataset.ready = '1';
       delete host.dataset.loadingKey;
+      if (!rows.length) {
+        host.hidden = true;
+        return;
+      }
       host.innerHTML = myCardMarkup(rows);
     } catch (error) {
       console.warn('[Svensk eHockey] Din divisionsresa kunde inte laddas', error);
