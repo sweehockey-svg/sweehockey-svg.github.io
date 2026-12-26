@@ -70,7 +70,7 @@
     })().catch(e=>{pending=null;throw e;});return pending;
   }
   async function season(old){const {manifest,sets}=await load();return project(old,sets,manifest);}
-  async function rosters(){const data=await season({players:[],transfers:[]});return {leagueId:535,checkedAt:data.exported_at,teams:[],officialTeams:data.ea_rosters,source:data.source};}
+  async function rosters(){const data=await season({players:[],transfers:[]});return {leagueId:535,checkedAt:data.exported_at,teams:data.ea_rosters,officialTeams:data.ea_rosters,source:data.source};}
   function summary(row,prefix,goalie,base,defender=false){if(!row.ea_verified)return base;const n=v=>number(v)??NaN,copy={...base};for(const [field,key]of [['goals','goals'],['assists','assists'],['points','points'],['penalties','penalty_minutes']])copy[field]=n(row[prefix+'_'+key]);copy.gp=n(row[prefix+'_'+(goalie?'goalie':'skater')+'_games']);copy.saves=n(row[prefix+'_goalie_saves']);const pct=n(row[prefix+'_goalie_save_percentage']);copy.savePercentage=pct*100;copy.gaa=n(row[prefix+'_goalie_goals_against_average']);copy.wins=n(row[prefix+'_goalie_wins']);copy.shutouts=n(row[prefix+'_goalie_shutouts']);copy.dim=NaN;copy.eaProvisional=Boolean(row[prefix+'_ea_partial']);copy.teamLogo=row.ea_team_logo||'';if(defender){const d=row[prefix+'_ea_defense'];copy.matchShare=copy.gp>0?base.matchShare*d.gp/copy.gp:0;copy.gp=d.gp;for(const k of ['goals','assists','points','penalties'])copy[k]=n(d[k]);copy.isDefender=d.gp>0;copy.defenseVerified=true;copy.eaProvisional=d.partial;}return copy;}
   const api={season,rosters,summary,project,snapshot,DIVISIONS};if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.SEH_EA_WINTER=api;
 })();
