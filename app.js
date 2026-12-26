@@ -4163,6 +4163,17 @@ function SEH_initPlayer() {
       return code || "ÖVRIGT";
     }
   
+    // A roster-only record without a resolved club or match statistics is not a played tournament.
+    function hasDisplayablePlayerHistory(row) {
+      const knownTeam = value => {
+        const name = String(value || "").trim().toLocaleLowerCase("sv-SE");
+        return Boolean(name && !["okänt lag","unknown team","unknown","–","-"].includes(name));
+      };
+      if (knownTeam(row.team_name_in_tournament) || knownTeam(row.team_current_name) || Number(row.team_id) > 0) return true;
+      const stats = ["appearance_games","total_skater_games","total_goalie_games","regular_skater_games","playoff_skater_games","regular_goalie_games","playoff_goalie_games","total_goals","total_assists","total_points","total_goalie_saves","total_goalie_wins","total_goalie_goals_allowed","regular_goals","playoff_goals","regular_assists","playoff_assists","regular_points","playoff_points","regular_goalie_saves","playoff_goalie_saves"];
+      return stats.some(key => Number(row[key]) > 0);
+    }
+
     function normalize(row) {
       const competitionCode = inferCompetitionCode(row);
       const rawSkaterGames = number(row.total_skater_games);
@@ -7349,10 +7360,10 @@ function SEH_initPlayer() {
           // Först används player_key. Efter en merge används SportsGamer-ID
           // automatiskt som reserv om katalogen och historikcachen har olika
           // player_key för samma verkliga spelare.
-          const historyRows = playerSnapshot ? playerSnapshot.history : await fetchPlayerHistory(
+          const historyRows = (playerSnapshot ? playerSnapshot.history : await fetchPlayerHistory(
             playerKey,
             directoryRow
-          );
+          )).filter(hasDisplayablePlayerHistory);
   
           if (!historyRows.length) {
             // Visa åtminstone den korrekta katalogsammanfattningen i stället
