@@ -1,9 +1,7 @@
 name: Sync ECL 27 Winter registration
 
 on:
-  schedule:
-    - cron: '30 0 * * *'
-      timezone: Europe/Stockholm
+  # Registration has ended; keep this import available for manual use only.
   workflow_dispatch:
 
 permissions:
