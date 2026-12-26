@@ -16,6 +16,70 @@
     for(const row of rows){const key=norm(row.display_gamertag);if(!counts.has(key))counts.set(key,[]);counts.get(key).push(row);}
     return [...new Set(names.map(norm))].flatMap(key=>{const matches=counts.get(key)||[];return matches.length===1?matches:[];});
   }
+
+  // Public profile history is the fallback for FA rows without saved ECL facts.
+  const faHistoryMemo=new Map();
+  const cleanText=value=>String(value??'').trim();
+  const validText=value=>{const s=cleanText(value);return s&&s!=='–'&&s!=='-'?s:'';};
+  const positive=value=>Math.max(0,Number(value)||0);
+  function playedGames(row){
+    return Math.max(positive(row.appearance_games),
+      positive(row.total_skater_games)+positive(row.total_goalie_games),
+      positive(row.regular_skater_games)+positive(row.playoff_skater_games)+positive(row.regular_goalie_games)+positive(row.playoff_goalie_games));
+  }
+  function historyDate(row){
+    for(const value of [row.chronology_date,row.sort_date,row.start_date,row.chronology_end_date,row.end_date]){
+      const date=Date.parse(cleanText(value));
+      if(Number.isFinite(date))return date;
+    }
+    return -Infinity;
+  }
+  function latestEclFacts(history){
+    const candidates=history.filter(row=>{
+      if(cleanText(row.competition_code||row.competition_name).toUpperCase()!=='ECL'||!playedGames(row)||!validText(row.team_name_in_tournament||row.team_current_name))return false;
+      return !/qualif|kval|wildcard|crossover|pre[ -]?season|promotion|relegation/i.test(cleanText(row.league_name));
+    }).sort((a,b)=>historyDate(b)-historyDate(a));
+    if(!candidates.length)return {};
+    const newest=candidates[0], newestDate=historyDate(newest);
+    const latest=candidates.filter(row=>historyDate(row)===newestDate);
+    const unique=values=>[...new Set(values.map(validText).filter(Boolean))].join(' / ');
+    return {
+      latest_ecl_team:unique(latest.map(row=>row.team_name_in_tournament||row.team_current_name)),
+      latest_ecl_division:unique(latest.map(row=>row.division)),
+      latest_ecl_season:unique(latest.map(row=>row.league_name))
+    };
+  }
+  function savedEclFacts(key){
+    if(!/^[a-f0-9]{64}$/.test(key||''))return Promise.resolve({});
+    if(!faHistoryMemo.has(key)){
+      const promise=fetch('/data/player-profiles-v1/'+key.slice(0,2)+'/'+key+'.json')
+        .then(response=>{if(!response.ok)throw Error('Sparad spelarprofil saknas');return response.json();})
+        .then(profile=>{if(profile.version!==1||profile.player_key!==key||!Array.isArray(profile.history))throw Error('Ogiltig sparad spelarprofil');return latestEclFacts(profile.history);})
+        .catch(()=>{faHistoryMemo.delete(key);return {};});
+      faHistoryMemo.set(key,promise);
+    }
+    return faHistoryMemo.get(key);
+  }
+  async function enrichFaHistory(rows){
+    const output=rows.slice();
+    let next=0;
+    async function worker(){
+      while(next<output.length){
+        const index=next++, row=output[index];
+        const team=validText(row.latest_ecl_team), division=validText(row.latest_ecl_division), season=validText(row.latest_ecl_season);
+        if(team&&division&&season)continue;
+        const facts=await savedEclFacts(row.player_key);
+        // Keep verified export facts; do not combine facts from different clubs/seasons.
+        if(team&&norm(team)!==norm(facts.latest_ecl_team))continue;
+        if(division&&norm(division)!==norm(facts.latest_ecl_division))continue;
+        if(season&&norm(season)!==norm(facts.latest_ecl_season))continue;
+        output[index]={...row,latest_ecl_team:team||facts.latest_ecl_team||'',latest_ecl_division:division||facts.latest_ecl_division||'',latest_ecl_season:season||facts.latest_ecl_season||''};
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(output.length,6)},worker));
+    return output;
+  }
+
   let faSnapshotPromise;
   function structuredFa(){
     if(!faSnapshotPromise)faSnapshotPromise=fetch('/data/free-agents-v1/public.json').then(r=>{
@@ -38,10 +102,10 @@
     const dirByKey=new Map(directory.map(r=>[r.player_key,r]));
     if(full){
       const date=String(full.exported_at).slice(0,10);
-      return full.rows.filter(row=>!row.expires_at||(Number.isFinite(Date.parse(row.expires_at))&&Date.parse(row.expires_at)>Date.now())).map(row=>{
+      return enrichFaHistory(full.rows.filter(row=>!row.expires_at||(Number.isFinite(Date.parse(row.expires_at))&&Date.parse(row.expires_at)>Date.now())).map(row=>{
         const dir=dirByKey.get(row.player_key)||{},rank=rankByKey.get(row.player_key)||{};
         return {...dir,...row,overall_rank:rank.overall_rank,ranking_points:rank.ranking_points,snapshot_only:true,snapshot_structured:true,snapshot_date:date};
-      });
+      }));
     }
     if(!snapshot)throw Error('Sparad FA-status saknas');
     const date=String(snapshot.exported_at||'').slice(0,10);
@@ -52,7 +116,7 @@
       const rank=rankByKey.get(row.player_key)||{};
       out.push({...row,overall_rank:rank.overall_rank,ranking_points:rank.ranking_points,snapshot_only:true,snapshot_structured:false,snapshot_date:date,positions_text:row.primary_position||'',levels_text:'',looking_for_levels:[],current_status:'free_agent'});
     }
-    return out;
+    return enrichFaHistory(out);
   }
   window.SEH_savedBuildData=load;
   window.SEH_savedBuildPlayerCards=cards;
