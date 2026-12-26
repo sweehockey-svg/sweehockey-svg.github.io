@@ -2,7 +2,8 @@ name: Sync ECL 27 Winter registration
 
 on:
   schedule:
-    - cron: '37 18 * * *'
+    - cron: '30 0 * * *'
+      timezone: Europe/Stockholm
   workflow_dispatch:
 
 permissions:
