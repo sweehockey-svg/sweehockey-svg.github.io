@@ -3,8 +3,9 @@ run-name: Aktuell spelarstatistik · ${{ inputs.request_id || 'manual' }}
 
 on:
   schedule:
-    # Once nightly: 23:17 Sweden in winter, 00:17 in summer.
-    - cron: '17 22 * * *'
+    # Once nightly at 00:30 Swedish local time, including daylight saving time.
+    - cron: '30 0 * * *'
+      timezone: Europe/Stockholm
   workflow_dispatch:
     inputs:
       request_id:
