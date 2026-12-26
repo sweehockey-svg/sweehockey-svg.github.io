@@ -19353,7 +19353,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
     if (!host) return;
 
     const modern = Object.values(seasons)
-      .filter((season) => season.archiveEra === "modern")
+      .filter((season) => season.archiveEra === "modern" || (season.archiveEra === "current" && seasonCompetitionName(season) === "ECL"))
       .reverse();
     const classic = Object.values(seasons)
       .filter((season) => season.archiveEra === "classic")
@@ -19382,7 +19382,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       </section>
       <section class="ecl-archive-era-v12852">
         <div class="ecl-archive-era-v12852__heading">
-          <div><span>ECL · 2022–2026</span><h3>Winter / Spring</h3></div>
+          <div><span>ECL · 2022–2027</span><h3>Winter / Spring</h3></div>
           <small>${modern.length} säsonger</small>
         </div>
         <div class="ecl-archive-grid-v12840">${modern.map(ECL_archiveCard).join("")}</div>
