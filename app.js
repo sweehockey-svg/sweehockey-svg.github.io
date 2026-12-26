@@ -19766,6 +19766,8 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
             SEC
           </a>
 
+          <a href="/sec-traning/">SEC Träning</a>
+
           <a
             class="seh-nav-auth seh-nav-auth--writer ${route.active === "writer" ? "is-active" : ""}"
             data-seh-auth-link="writer"
