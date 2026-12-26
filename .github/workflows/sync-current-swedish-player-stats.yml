@@ -2,10 +2,7 @@ name: Sync current Swedish player statistics
 run-name: Aktuell spelarstatistik · ${{ inputs.request_id || 'manual' }}
 
 on:
-  schedule:
-    # Once nightly at 00:30 Swedish local time, including daylight saving time.
-    - cron: '30 0 * * *'
-      timezone: Europe/Stockholm
+  # Automatic SportsGamer player/statistics import paused; EA is the match source.
   workflow_dispatch:
     inputs:
       request_id:
