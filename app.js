@@ -3096,6 +3096,7 @@ function SEH_playerProfileUrl(playerKey, gamertag, fromTeam = null) {
 }
 
 function SEH_fetchWinterRosters() {
+  if(window.SEH_EA_WINTER)return window.SEH_EA_WINTER.rosters();
   if (!sehWinterRosterRequest) {
     const loadOfficial = async () => {
       if(window.SEH_useSavedBuildData?.()){
@@ -20155,7 +20156,9 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
         awayScore: row.away_score,
         ot: row.overtime,
         svensktLag: row.swedish_team,
-        goalsSummary: row.goals_summary
+        goalsSummary: row.goals_summary,
+        eaMatchUrl:row.ea_match_url,
+        eaDateKind:row.ea_date_kind
       };
     });
   }
@@ -20312,6 +20315,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
 
   function seasonProfileLink(player) {
     const name = escapeHtml(player.name);
+    if(player.eaUrl)return `<a href="${escapeHtml(player.eaUrl)}">${name}</a>`;
     if (!player.profileKey || typeof window.SEH_playerProfileUrl !== "function") {
       return name;
     }
@@ -20703,6 +20707,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
                 <div class="season-match-logo" data-season-match-logo data-team-name="${escapeHtml(away)}"></div>
               </div>
             </div>
+            ${match.eaMatchUrl ? `<a href="${escapeHtml(match.eaMatchUrl)}">Matchfakta på EA-sidan →</a><small>${match.eaDateKind==="reported"?"Rapporterat datum":"EA-datum kan vara uppskattat"}</small>` : ""}
             ${match.goalsSummary ? `<details><summary>Visa matchhändelser <span aria-hidden="true">＋</span></summary><ol class="season-match-events">${eventsMarkup(match.goalsSummary)}</ol></details>` : ""}
           </article>`;
       }).join("") : `<p class="season-empty">Inga matcher matchar filtret.</p>`;
@@ -20934,7 +20939,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
         const topPlayer = seasonText(row.top_swedish_player, "");
         const groupLabel = seasonText(row.group_name, "");
         const placementLabel = row.table_position ? `#${seasonNumber(row.table_position)}` : "–";
-        const actionLabel = external ? "Öppna på SportsGamer" : "Öppna lag";
+        const actionLabel = row.ea_team_id ? "Öppna lag på EA-sidan" : external ? "Öppna på SportsGamer" : "Öppna lag";
         const topPlayerMarkup = topPlayer
           ? `<div class="season-team-card__summary"><p><strong>Topp svensk:</strong> ${escapeHtml(topPlayer)} · ${seasonNumber(row.top_swedish_points)} p</p><p><strong>Status:</strong> ${escapeHtml(playoff)}</p></div>`
           : `<div class="season-team-card__summary season-team-card__summary--muted"><p><strong>Topp svensk:</strong> Ingen svensk spelare kopplad ännu</p><p><strong>Status:</strong> ${escapeHtml(playoff)}</p></div>`;
@@ -21182,7 +21187,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
           seasonNumber(teamMatchesByName.get(`${leagueId}:${teamNameKey}:${prefix}`)) ||
           seasonNumber(archived?.teamMatches);
         const sportsGamerId = seasonText(row.sports_gamer_player_url, "").match(/\/players\/(\d+)/i)?.[1];
-        return {
+        const player = {
           row,
           name: seasonPlayerName(row),
           team: seasonTeamName(row),
@@ -21209,6 +21214,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
           portraitId: sportsGamerId,
           playerImage: SEH_playerImageUrl(sportsGamerId)
         };
+        return row.ea_verified?window.SEH_EA_WINTER.summary(row,prefix,goalie,player,config.kind==='defender'):player;
       });
     };
 
@@ -21278,7 +21284,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       const playedRows=positionalMode?playerRows.filter(row=>normalKey(seasonDivision(row))===division.value&&seasonDefenseBasis(row,stageName==="playoffs"?"playoff":"regular").gp>0):[];
       const checkedRows=playedRows.filter(row=>seasonVerifiedDefense(row,stageName==="playoffs"?"playoff":"regular",defenseLookup)).length;
       const positionNote=positionalMode&&checkedRows<playedRows.length?`<p>Positionsdata verifierad för ${checkedRows}/${playedRows.length} utespelare. * Preliminär säsongstotal där backmatcher ännu inte kunnat separeras.</p>`:"";
-      const provisional=player=>positionalMode&&!player.defenseVerified?" *":"";
+      const provisional=player=>player.eaProvisional||(positionalMode&&!player.defenseVerified)?" *":"";
       title.innerHTML = `<span>${escapeHtml(stageLabel.toUpperCase())}</span><h4>${escapeHtml(divisionLabels[division.value])} ${escapeHtml(currentRole.label)} – ${escapeHtml(config.label)}</h4>${config.rate ? `<p>Minst 50 % av lagets matcher krävs för den här topplistan.</p>` : ""}${positionNote}`;
       top3.innerHTML = leaders.length ? leaders.map((player, index) => `
         <article class="season-top3-card${index === 0 ? " is-winner" : ""}">
@@ -21291,10 +21297,10 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
             </div>
             <div class="season-top3-content">
               <div class="season-top3-content-logo" data-season-stat-logo data-team-name="${escapeHtml(player.team)}" data-logo-url="${escapeHtml(player.teamLogo)}"></div>
-              <div class="season-top3-copy"><strong class="season-top3-player-name${seasonTop3NameClass(player.name)}">${seasonProfileLink({ name: player.name, profileKey: player.row.player_key })}${provisional(player)}</strong><small>${escapeHtml(player.team)}</small><b class="season-top3-value${config.short === "SV%" ? " season-top3-value--svp" : ""}">${escapeHtml(formatTop3Value(player.statValue, config))} <em>${escapeHtml(config.short)}</em></b></div>
+              <div class="season-top3-copy"><strong class="season-top3-player-name${seasonTop3NameClass(player.name)}">${seasonProfileLink({ name: player.name, profileKey: player.row.player_key, eaUrl:player.row.ea_profile_url })}${provisional(player)}</strong><small>${escapeHtml(player.team)}</small><b class="season-top3-value${config.short === "SV%" ? " season-top3-value--svp" : ""}">${escapeHtml(formatTop3Value(player.statValue, config))} <em>${escapeHtml(config.short)}</em></b></div>
               <dl>${role.value === "goalie"
-                ? `<div><dt>GP</dt><dd>${player.gp}</dd></div><div><dt>Vinster</dt><dd>${player.wins}</dd></div><div><dt>Nollor</dt><dd>${player.shutouts}</dd></div>`
-                : `<div><dt>GP</dt><dd>${player.gp}</dd></div><div><dt>Mål</dt><dd>${player.goals}</dd></div><div><dt>Assist</dt><dd>${player.assists}</dd></div>`}</dl>
+                ? `<div><dt>GP</dt><dd>${player.gp}</dd></div><div><dt>Vinster</dt><dd>${formatValue(player.wins,{})}</dd></div><div><dt>Nollor</dt><dd>${formatValue(player.shutouts,{})}</dd></div>`
+                : `<div><dt>GP</dt><dd>${player.gp}</dd></div><div><dt>Mål</dt><dd>${formatValue(player.goals,{})}</dd></div><div><dt>Assist</dt><dd>${formatValue(player.assists,{})}</dd></div>`}</dl>
               <div class="season-top3-bar"><span style="width:${Math.max(5, 100 * Math.abs(player.statValue) / maxStat)}%"></span></div>
             </div>
           </div>
@@ -21306,14 +21312,15 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       const tableRows = [...players].sort((a, b) => {
         const av = config.value(a);
         const bv = config.value(b);
+        if(a.row.ea_verified||b.row.ea_verified){if(!Number.isFinite(av))return Number.isFinite(bv)?1:0;if(!Number.isFinite(bv))return -1;}
         return (config.ascending ? av - bv : bv - av) || b.gp - a.gp || a.name.localeCompare(b.name, "sv");
       });
-      table.innerHTML = `<div class="season-table-wrap"><table class="season-data-table season-stat-table"><thead><tr><th>#</th><th>Spelare</th><th>Lag</th>${columns.map(({ key, config: item }) => `<th><button type="button" data-season-stat-sort="${escapeHtml(key)}" class="${key === sortKey ? "is-active" : ""}">${escapeHtml(item.short)}</button></th>`).join("")}</tr></thead><tbody>${tableRows.length ? tableRows.map((player, index) => `<tr><td><span class="season-stat-rank">${index + 1}</span></td><td class="season-stat-player">${seasonProfileLink({ name: player.name, profileKey: player.row.player_key })}${provisional(player)}</td><td><div class="season-stat-team"><span class="season-stat-team__logo" data-season-stat-logo data-team-name="${escapeHtml(player.team)}" data-logo-url="${escapeHtml(player.teamLogo)}"></span><span class="season-stat-team__name">${escapeHtml(player.team)}</span></div></td>${columns.map(({ config: item }) => `<td>${escapeHtml(formatValue(item.value(player), item))}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${columns.length + 3}">Ingen statistik matchar filtret.</td></tr>`}</tbody></table></div>`;
+      table.innerHTML = `<div class="season-table-wrap"><table class="season-data-table season-stat-table"><thead><tr><th>#</th><th>Spelare</th><th>Lag</th>${columns.map(({ key, config: item }) => `<th><button type="button" data-season-stat-sort="${escapeHtml(key)}" class="${key === sortKey ? "is-active" : ""}">${escapeHtml(item.short)}</button></th>`).join("")}</tr></thead><tbody>${tableRows.length ? tableRows.map((player, index) => `<tr><td><span class="season-stat-rank">${player.row.ea_verified?(ranking.some(r=>r.row===player.row)?String(ranking.findIndex(r=>r.row===player.row)+1)+(player.eaProvisional?"*":""):"–"):index + 1}</span></td><td class="season-stat-player">${seasonProfileLink({ name: player.name, profileKey: player.row.player_key, eaUrl:player.row.ea_profile_url })}${provisional(player)}</td><td><div class="season-stat-team"><span class="season-stat-team__logo" data-season-stat-logo data-team-name="${escapeHtml(player.team)}" data-logo-url="${escapeHtml(player.teamLogo)}"></span><span class="season-stat-team__name">${escapeHtml(player.team)}</span></div></td>${columns.map(({ config: item }) => `<td>${escapeHtml(formatValue(item.value(player), item))}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${columns.length + 3}">Ingen statistik matchar filtret.</td></tr>`}</tbody></table></div>`;
       table.querySelectorAll("[data-season-stat-sort]").forEach((button) => button.addEventListener("click", () => {
         sortKey = button.dataset.seasonStatSort || currentRole.defaultSort;
         render();
       }));
-      summary.innerHTML = `<strong>${players.length}</strong><span>svenska ${role.value === "goalie" ? "målvakter" : role.value === "defender" ? "backar" : "spelare"} i ${divisionLabels[division.value]} · topp 3 sorterad på ${config.label.toLowerCase()}</span>`;
+      summary.innerHTML = `<strong>${players.length}</strong><span>svenska ${role.value === "goalie" ? "målvakter" : role.value === "defender" ? "backar" : "spelare"} i ${divisionLabels[division.value]} · topp 3 sorterad på ${config.label.toLowerCase()}${playerRows.some(r=>r.ea_verified)?" · EA-underlag. Okända värden visas med streck; * anger ofullständig statistiktäckning.":""}</span>`;
       activateLogos();
     };
     stageButtons.forEach((button) => button.addEventListener("click", () => {
@@ -21342,6 +21349,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
     return new URLSearchParams(location.search).get("historySource") !== "supabase";
   }
   function loadSavedSeasonData(id){
+    if(id==="ecl27winter"&&!window.SEH_EA_WINTER)return Promise.reject(Error("EA-källan kunde inte laddas."));
     if(!Object.hasOwn(seasons,id))return Promise.reject(Error("Okänd sparad säsong."));
     if(!seasonSnapshotPromises.has(id)){
       const promise=fetch("/data/seasons-v1/"+encodeURIComponent(id)+".json")
@@ -21349,7 +21357,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
         .then(data=>{
           if(data.version!==1||data.season_id!==id||!Number.isFinite(Date.parse(data.exported_at))||
             !["teams","players","rawTeamRows","metrics","matches","transfers","winterOfficialRows"].every(k=>Array.isArray(data[k])))throw Error("Ogiltig sparad säsongsdata.");
-          return data;
+          return id==="ecl27winter"?window.SEH_EA_WINTER.season(data):data;
         }).catch(error=>{seasonSnapshotPromises.delete(id);throw error;});
       seasonSnapshotPromises.set(id,promise);
     }
@@ -21359,7 +21367,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
   async function loadSavedSeasonDashboard(view,season,section,status){
     const data=await loadSavedSeasonData(season.id);
     if(!view.isConnected)return;
-    const label="Sparad statistik · "+new Date(data.exported_at).toLocaleDateString("sv-SE",{timeZone:"Europe/Stockholm"})+(data.partial?" · ofullständigt Winter-underlag":"");
+    const label=(data.source==="seh-approved-ea-snapshots"?"EA-underlag · godkända matcher och sparade manuella rättningar · ":"Sparad statistik · ")+new Date(data.exported_at).toLocaleDateString("sv-SE",{timeZone:"Europe/Stockholm"})+(data.partial?" · ofullständigt Winter-underlag":"");
     if(section==="matches"){
       initializeSeasonMatches(view,{matcher:{all:seasonSupabaseMatchRows(data.matches)}});
       status.textContent=data.matches.length?data.matches.length+" svenska matcher · "+label:"Inga matcher i sparat underlag · "+label;
@@ -21376,7 +21384,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       status.textContent="Svenska lag och slutspelsresultat · "+label;
     }else if(section==="statistics"){
       if(!data.players.length&&!season.winterOfficialRows)throw Error("Ingen svensk spelarstatistik i sparat underlag. "+label);
-      const defenseLookup=await loadSeasonDefenseData(season.id);
+      const defenseLookup=data.source==="seh-approved-ea-snapshots"?null:await loadSeasonDefenseData(season.id);
       if(!view.isConnected)return;
       initializeSeasonStatistics(view,seasonRowsWithDivisionFallback(data.players,season),seasonRowsWithDivisionFallback(data.teams,season),seasonSupabaseMetricsLegacy(data.metrics),data.rawTeamRows,defenseLookup);
       status.textContent="Svensk spelarstatistik"+(data.metrics.length?" och DIM":"")+" · "+label;
@@ -21398,7 +21406,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
     status.textContent = useSavedSeasonData() ? "Hämtar sparad säsongsdata…" : "Hämtar säsongsdata från Supabase…";
 
     try {
-      if(useSavedSeasonData()){await loadSavedSeasonDashboard(view,season,selectedSection,status);return;}
+      if(season.id==="ecl27winter"||useSavedSeasonData()){await loadSavedSeasonDashboard(view,season,selectedSection,status);return;}
       if (selectedSection === "matches") {
         const matches = await seasonFetchAll("ehockey_season_matches_v1", {
           select: "match_id,league_id,division,stage,group_name,played_at,home_team,away_team,home_score,away_score,overtime,swedish_team,goals_summary",
@@ -21639,7 +21647,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
   }
 
   async function loadWinterSeasonConfiguration(base) {
-    const rows = useSavedSeasonData() ? (await loadSavedSeasonData(base.id)).winterOfficialRows : await seasonFetchAll("sportsgamer_team_tournament_stats", {
+    const rows = (base.id==="ecl27winter"||useSavedSeasonData()) ? (await loadSavedSeasonData(base.id)).winterOfficialRows : await seasonFetchAll("sportsgamer_team_tournament_stats", {
       select: "sports_gamer_league_id,official_league_name,sports_gamer_team_id,team_name_in_league,current_global_team_name,team_logo_in_league,current_global_team_logo,group_name,statistics_stage,games_played,wins,losses,overtime_wins,overtime_losses,table_points,goals_for,goals_against,goal_difference,sports_gamer_team_url",
       official_league_name: "ilike.*ECL*27*Winter*",
       order: "sports_gamer_league_id,sports_gamer_team_id,statistics_stage"
@@ -21660,6 +21668,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
   }
 
   async function loadWinterOfficialTeamRows(season) {
+    if(season.id==="ecl27winter")return (await loadSavedSeasonData(season.id)).teams;
     const all = season.winterOfficialRows;
     const ids = [...new Set(all.map((row) => Number(row.sports_gamer_team_id)))].filter((id) => Number.isSafeInteger(id) && id > 0);
     const clubs = new Map();
@@ -21714,7 +21723,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
     const season = baseSeason.registrationRosters
       ? await loadWinterSeasonConfiguration(baseSeason).catch((error) => {
         console.warn("Winter: official division lookup failed", error);
-        return baseSeason;
+        return baseSeason.id==="ecl27winter"?{...baseSeason,registrationRosters:false,leagueIds:[540,541,542,543,544]}:baseSeason;
       }) : baseSeason;
     if (!view.isConnected || location.hash !== routeHash) return;
     const competitionName = seasonCompetitionName(season);
