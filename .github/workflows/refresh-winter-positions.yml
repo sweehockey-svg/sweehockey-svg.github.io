@@ -1,17 +1,13 @@
 name: Refresh Winter backleague positions
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/refresh-winter-positions.yml'
-      - '.github/sync/export-winter-positions.py'
   workflow_dispatch:
   workflow_run:
-    workflows: ["Refresh public website snapshots"]
+    workflows: ["Sync current Swedish player statistics", "Refresh public website snapshots"]
     types: [completed]
     branches: [main]
 
 permissions:
+  actions: read
   contents: write
   pages: write
 concurrency:
@@ -19,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  export:
+  reconcile:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -27,38 +23,41 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Install source client
-        run: python -m pip install --disable-pip-version-check --no-cache-dir pymysql==1.1.2
-      - name: Open read-only SportsGamer tunnel
+      - name: Find position artifact from completed current ECL sync
+        id: source
         env:
-          SSH_HOST: ${{ secrets.SVENSK_SSH_HOST }}
-          SSH_PORT: ${{ secrets.SVENSK_SSH_PORT }}
-          SSH_USER: ${{ secrets.SVENSK_SSH_USER }}
-          SSH_PRIVATE_KEY: ${{ secrets.SVENSK_SSH_PRIVATE_KEY }}
-          SSH_REMOTE_DB_HOST: ${{ secrets.SVENSK_SSH_REMOTE_DB_HOST }}
-          SSH_REMOTE_DB_PORT: ${{ secrets.SVENSK_SSH_REMOTE_DB_PORT }}
-          SSH_LOCAL_DB_PORT: ${{ secrets.SVENSK_SSH_LOCAL_DB_PORT }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PATH: ${{ github.event.workflow_run.path }}
+          EVENT_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          : "${SSH_HOST:?Missing SSH host}"
-          : "${SSH_USER:?Missing SSH user}"
-          : "${SSH_PRIVATE_KEY:?Missing SSH key}"
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/svensk_db_tunnel_key
-          chmod 600 ~/.ssh/svensk_db_tunnel_key
-          ssh-keyscan -p "${SSH_PORT:-22}" "$SSH_HOST" >> ~/.ssh/known_hosts
-          ssh -o ExitOnForwardFailure=yes -fN -i ~/.ssh/svensk_db_tunnel_key -p "${SSH_PORT:-22}" -L "${SSH_LOCAL_DB_PORT:-3307}:${SSH_REMOTE_DB_HOST:-127.0.0.1}:${SSH_REMOTE_DB_PORT:-3306}" "$SSH_USER@$SSH_HOST"
-      - name: Read and reconcile source position aggregates
-        env:
-          DB_HOST: ${{ secrets.SVENSK_DB_HOST }}
-          DB_PORT: ${{ secrets.SVENSK_DB_PORT }}
-          DB_NAME: ${{ secrets.SVENSK_DB_NAME }}
-          DB_USER: ${{ secrets.SVENSK_DB_USER }}
-          DB_PASSWORD: ${{ secrets.SVENSK_DB_PASSWORD }}
-          SSH_HOST: ${{ secrets.SVENSK_SSH_HOST }}
-          SSH_LOCAL_DB_PORT: ${{ secrets.SVENSK_SSH_LOCAL_DB_PORT }}
-        run: python .github/sync/export-winter-positions.py
+          if [[ "$EVENT_PATH" == .github/workflows/sync-current-swedish-player-stats.yml* ]]; then
+            ids="$EVENT_ID"
+          else
+            ids="$(gh run list --workflow sync-current-swedish-player-stats.yml --branch main --status success --limit 10 --json databaseId --jq '.[].databaseId')"
+          fi
+          for id in $ids; do
+            [[ "$id" =~ ^[0-9]+$ ]] || continue
+            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.name=="winter-positions-source" and .expired==false)] | length')"
+            if [[ "$count" == 1 ]]; then
+              echo "run_id=$id" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No reusable position source yet; leaving existing positions unchanged."
+      - name: Download already-read public position rows
+        if: steps.source.outputs.run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: winter-positions-source
+          path: ${{ runner.temp }}/winter-positions
+          run-id: ${{ steps.source.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Reconcile positions with current saved season (offline)
+        if: steps.source.outputs.run_id != ''
+        run: python .github/sync/export-winter-positions.py --source "$RUNNER_TEMP/winter-positions/winter-positions-source.json"
       - name: Publish only position aggregates
+        if: steps.source.outputs.run_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -67,6 +66,6 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Refresh verified Winter position aggregates"
+          git commit -m "Refresh verified Winter position aggregates from shared sync"
           git push origin HEAD:main
           gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent

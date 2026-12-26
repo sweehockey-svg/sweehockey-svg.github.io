@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Read only public Swedish Winter skater position aggregates from SportsGamer.
+"""Reconcile saved public Swedish Winter skater-position aggregates.
 Never writes to SportsGamer or accesses Supabase. Only publish rows matching the
 saved tournament totals, so a newer source cannot be mixed into an older snapshot.
 """
 import json
-import os
+import argparse
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -84,28 +84,17 @@ def aggregates(snapshot, source, previous):
     return {"version":1,"season_id":SEASON,"rows":sorted(output,key=key)}
 
 def main():
-    import pymysql
+    parser=argparse.ArgumentParser(description="Reconcile already-exported public position data, entirely offline.")
+    parser.add_argument("--source",required=True,type=Path)
+    args=parser.parse_args()
     snapshot=json.loads(SNAPSHOT.read_text())
     previous=json.loads(OUTPUT.read_text()) if OUTPUT.exists() else {}
-    ids=sorted({int(m[1]) for row in snapshot["players"] if (m:=re.search(r"/players/(\d+)",str(row.get("sports_gamer_player_url") or "")))})
-    leagues=sorted(set(map(int,snapshot["league_ids"])))
-    if not ids or not leagues:
-        raise RuntimeError("No scoped public player ids or leagues")
-    if leagues!=[540,541,542,543,544]:
-        raise RuntimeError("Unexpected Winter source league IDs")
-    via_ssh=bool(os.environ.get("SSH_HOST"))
-    connection=pymysql.connect(host="127.0.0.1" if via_ssh else os.environ["DB_HOST"],
-        port=int(os.environ.get("SSH_LOCAL_DB_PORT") or "3307") if via_ssh else int(os.environ.get("DB_PORT") or "3306"),
-        user=os.environ["DB_USER"],password=os.environ["DB_PASSWORD"],database=os.environ["DB_NAME"],
-        charset="utf8mb4",cursorclass=pymysql.cursors.DictCursor,connect_timeout=20,read_timeout=90,
-        autocommit=True,init_command="SET SESSION TRANSACTION READ ONLY")
-    try:
-        with connection.cursor() as cur:
-            cur.execute("select leagueID,teamID,playerID,gameType,positionID,gamesPlayed,goals,assists,points,penaltyMinutes from nhlgamer_playerStats where leagueID in ("+",".join(["%s"]*len(leagues))+") and playerID in ("+",".join(["%s"]*len(ids))+")",tuple(leagues+ids))
-            rows=cur.fetchall()
-    finally:
-        connection.close()
-    result=aggregates(snapshot,rows,previous)
+    data=json.loads(args.source.read_text())
+    if data.get("version")!=1 or data.get("league_ids")!=[540,541,542,543,544] or not isinstance(data.get("rows"),list):
+        raise RuntimeError("Invalid source artifact")
+    if sorted(set(map(int,snapshot["league_ids"])))!=data["league_ids"]:
+        raise RuntimeError("Winter league scope mismatch")
+    result=aggregates(snapshot,data["rows"],previous)
     OUTPUT.write_text(json.dumps(result,ensure_ascii=False,separators=(",",":"))+"\n")
 
 if __name__=="__main__":

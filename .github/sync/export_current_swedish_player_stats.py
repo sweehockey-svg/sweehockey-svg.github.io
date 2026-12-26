@@ -12,6 +12,7 @@ wrapper selects every active league automatically.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import re
 import sys
@@ -91,6 +92,43 @@ def resolve_leagues(connection: Any) -> list[int]:
     return SELECTED_IDS
 
 
+
+# Reuse the already-read skater statistics, without a second SportsGamer query.
+WINTER_IDS = {540, 541, 542, 543, 544}
+POSITION_FIELDS = ("leagueID","teamID","playerID","gameType","positionID","gamesPlayed","goals","assists","points","penaltyMinutes")
+
+def write_public_position_source(rows, league_ids, output):
+    if set(league_ids) != WINTER_IDS:
+        return
+    root = Path(__file__).resolve().parents[2]
+    directory = json.loads((root / "data/player-profiles-v1/directory-se-v1.json").read_text())
+    season = json.loads((root / "data/seasons-v1/ecl27winter.json").read_text())
+    if directory.get("version") != 1 or season.get("season_id") != "ecl27winter":
+        raise RuntimeError("Unexpected public snapshot format")
+    public_ids = set()
+    for player in directory["rows"]:
+        if str(player.get("player_country","")).upper() not in ("SE","SWE"):
+            continue
+        match = re.search(r"/players/(\d+)(?:[/?#]|$)", str(player.get("sports_gamer_player_url") or ""))
+        if match:
+            public_ids.add(int(match[1]))
+    clubs = {(base.integer(row["sports_gamer_league_id"]),base.integer(row["sports_gamer_team_id"])) for row in season["winterOfficialRows"]}
+    if not public_ids or not clubs:
+        raise RuntimeError("Empty public player or team scope")
+    filtered = []
+    for row in rows:
+        league, team, player = (base.integer(row[k]) for k in ("leagueID","teamID","playerID"))
+        if league not in WINTER_IDS or player not in public_ids or (league,team) not in clubs:
+            continue
+        item = {key:base.integer(row.get(key)) for key in POSITION_FIELDS if key != "gameType"}
+        item["gameType"] = str(row.get("gameType") or "")
+        filtered.append(item)
+    if not filtered:
+        raise RuntimeError("No current public position source rows")
+    Path(output).write_text(json.dumps({"version":1,"league_ids":sorted(WINTER_IDS),"rows":filtered},separators=(",",":"))+"\n")
+    print(f"Reused {len(filtered)} public current-ECL position rows (no additional SQL query).")
+
+
 ORIGINAL_SELECT_FOR_PLAYERS = base.select_for_players
 
 
@@ -121,6 +159,8 @@ def current_select_for_players(
             f"and leagueID in ({league_placeholders})"
         )
         rows.extend(base.select(connection, sql, tuple(part) + tuple(league_ids)))
+    if table == "nhlgamer_playerStats" and os.environ.get("WINTER_POSITION_SOURCE"):
+        write_public_position_source(rows, league_ids, os.environ["WINTER_POSITION_SOURCE"])
     return rows
 
 
