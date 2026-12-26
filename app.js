@@ -19731,19 +19731,6 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
             Tävlingar
           </a>
 
-          <a
-            class="seh-nav-team-builds ${route.active === "teamBuilds" ? "is-active" : ""}"
-            href="#/lagbygge"
-          >
-            Lagbygge
-          </a>
-
-          <a
-            class="seh-nav-fantasy"
-            href="Fantasy/?competition=SCL2027"
-          >
-            Fantasy
-          </a>
           <a href="match-tv/">Match-TV</a>
 
           <a
