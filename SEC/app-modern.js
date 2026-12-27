@@ -132,71 +132,9 @@
   }
 
   async function loadAllCupSources() {
-    if (String(window.SEC_CONFIG?.dataSource || "").toLowerCase() === "supabase") {
-      try {
-        return mergeRawCups(await loadCupSourcesFromSupabase());
-      } catch (error) {
-        if (window.SEC_CONFIG?.allowStaticDataFallback === false) throw error;
-        console.warn("SEC: Supabase-data kunde inte laddas. Använder statisk reservdata.", error);
-      }
-    }
-
-    const configuredUrls = window.SEC_CONFIG?.dataUrls;
-    const urls = Array.isArray(configuredUrls) && configuredUrls.length
-      ? configuredUrls
-      : [
-        window.SEC_CONFIG?.sheetUrl || "./database-cups-1-13.json",
-        window.SEC_CONFIG?.archiveUrl || "./database-cups-14-20.json",
-        window.SEC_CONFIG?.databaseUrl || "./database-cups.json"
-      ].filter(Boolean);
-    const payloads = await Promise.all(urls.map(function (url) {
-      return loadJson(url).catch(function () { return { cups: [] }; });
-    }));
-    return mergeRawCups(payloads.flatMap(function (payload) {
-      return payload.cups || payload.data || [];
-    }));
-  }
-
-  async function loadCupSourcesFromSupabase() {
-    const supabaseUrl = text(window.SEC_CONFIG?.supabaseUrl || "").replace(/\/+$/, "");
-    const publishableKey = text(window.SEC_CONFIG?.supabasePublishableKey || "");
-    const table = text(window.SEC_CONFIG?.supabaseCupTable || "sec_site_cup_sources");
-
-    if (!/^https:\/\/.+\.supabase\.co$/i.test(supabaseUrl) || !publishableKey) {
-      throw new Error("Supabase-inställningarna för SEC saknas.");
-    }
-
-    const query = new URLSearchParams({
-      select: "payload",
-      is_active: "eq.true",
-      order: "sort_order.asc,source_key.asc,cup_key.asc"
-    });
-    const response = await fetch(
-      `${supabaseUrl}/rest/v1/${encodeURIComponent(table)}?${query.toString()}`,
-      {
-        cache: "no-store",
-        headers: {
-          apikey: publishableKey,
-          Accept: "application/json"
-        }
-      }
-    );
-
-    if (!response.ok) {
-      const message = await response.text();
-      throw new Error(`Supabase svarade ${response.status}: ${message || response.statusText}`);
-    }
-
-    const rows = await response.json();
-    const cups = Array.isArray(rows)
-      ? rows.map(function (row) { return row?.payload; }).filter(Boolean)
-      : [];
-
-    if (!cups.length) {
-      throw new Error("Supabase innehåller ännu inga publicerade SEC-cuper.");
-    }
-
-    return cups;
+    const snapshot = await window.SEC_publicCups();
+    state.cupSnapshot = snapshot;
+    return mergeRawCups(snapshot.cups);
   }
 
   async function loadSummer26Signups() {
@@ -447,6 +385,7 @@
       <div class="shell">
         <main class="stage">
           ${renderTopbar(model)}
+          ${state.cupSnapshot?.archive ? '<p role="status" style="padding:10px 16px;margin:8px 0;color:#ffda8b;background:#282116;border:1px solid #6f5630;border-radius:8px">Arkivdata från 5 september 2026 – aktuell statistik är tillfälligt inte tillgänglig.</p>' : state.cupSnapshot ? '<p style="padding:4px 16px;color:#aab8ca;font-size:12px">Sparade SEC-data: ' + escapeHtml(new Date(state.cupSnapshot.exportedAt).toLocaleString("sv-SE", {timeZone:"Europe/Stockholm"})) + '</p>' : ""}
           <div class="view" data-view="${state.view}">
             ${renderView(model)}
           </div>

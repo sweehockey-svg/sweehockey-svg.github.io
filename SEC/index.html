@@ -46,7 +46,7 @@
 
   <script>
     (function () {
-      var version = "site-20260909-self-profile-v2";
+      var version = "site-20261227-github-snapshot-v1";
 
       var css = document.createElement("link");
       css.rel = "stylesheet";
@@ -76,6 +76,9 @@
       loadScript("../config.js")
         .then(function () {
           return loadScript("./config.js");
+        })
+        .then(function () {
+          return loadScript("./public-cups-v1.js");
         })
         .then(function () {
           return loadScript("./app-modern.js");

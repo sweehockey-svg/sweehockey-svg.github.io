@@ -1,5 +1,5 @@
 window.SEC_CONFIG = {
-  dataSource: "supabase",
+  dataSource: "github",
   allowStaticDataFallback: false,
   supabaseUrl: window.EHOCKEY_CONFIG?.supabaseUrl || "",
   supabasePublishableKey: window.EHOCKEY_CONFIG?.supabasePublishableKey || "",

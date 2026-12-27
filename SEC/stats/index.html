@@ -498,6 +498,7 @@
   </footer>
 
   <script src="../../config.js"></script>
+  <script src="/SEC/public-cups-v1.js?v=20261227"></script>
   <script>
   (function(){
     "use strict";
@@ -1153,7 +1154,7 @@
 
     function buildStatsFromDatabaseCups(data){
       const cup = rowArray(data && data.cups).find((item) => String(item.id) === String(CUP_ID));
-      if(!cup) throw new Error(`Hittar inte cup med id ${CUP_ID} i Supabase.`);
+      if(!cup) throw new Error(`Hittar inte cup med id ${CUP_ID} i den sparade exporten.`);
 
       const teamMatches = buildTeamMatchesFromMatches(cup);
 
@@ -1214,26 +1215,12 @@
     }
 
     async function fetchFirstJson(){
-      const config = window.EHOCKEY_CONFIG || {};
-      const baseUrl = String(config.supabaseUrl || "").replace(/\/$/, "");
-      const apiKey = String(config.supabasePublishableKey || config.supabaseAnonKey || "");
-      if(!baseUrl || !apiKey) throw new Error("Supabase-inställningar saknas.");
-
-      const query = new URLSearchParams({
-        select: "payload",
-        is_active: "eq.true",
-        cup_key: `eq.${CUP_ID}`,
-        limit: "1"
-      });
-      const response = await fetch(`${baseUrl}/rest/v1/sec_site_cup_sources?${query}`, {
-        cache: "no-store",
-        headers: {apikey: apiKey, Authorization: `Bearer ${apiKey}`}
-      });
-      if(!response.ok) throw new Error(`Supabase svarade ${response.status}.`);
-      const rows = await response.json();
-      if(!Array.isArray(rows) || !rows[0]?.payload) throw new Error(`SEC ${CUP_ID} saknas i Supabase.`);
-      loadedJsonUrl = "Supabase";
-      return unwrapData({cups: [rows[0].payload]});
+      const snapshot = await window.SEC_publicCups();
+      const cup = snapshot.cups.find(item => String(item.id) === String(CUP_ID));
+      if(!cup) throw new Error("SEC " + CUP_ID + " saknas i den sparade exporten.");
+      loadedJsonUrl = snapshot.archive ? "Arkivdata från 5 september 2026 (inte aktuell)" :
+        "GitHub · " + new Date(snapshot.exportedAt).toLocaleString("sv-SE", {timeZone:"Europe/Stockholm"});
+      return unwrapData({cups: [cup]});
     }
 
     function getRows(stage, league, division){
@@ -1581,7 +1568,7 @@
       });
 
       if(!divisions.length){
-        contentHost.innerHTML = `<div class="empty-box">Ingen SEC 21-data att visa. Kontrollera att Supabase innehåller cup med id ${htmlEscape(CUP_ID)} och playerStats/goalieStats.</div>`;
+        contentHost.innerHTML = `<div class="empty-box">Ingen SEC 21-data att visa. Kontrollera att den sparade exporten innehåller cup med id ${htmlEscape(CUP_ID)} och playerStats/goalieStats.</div>`;
         return;
       }
 
