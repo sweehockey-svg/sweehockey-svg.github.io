@@ -1,7 +1,5 @@
 name: Refresh public SEC snapshot
 on:
-  schedule:
-    - cron: '25 0,22 * * *'
   workflow_dispatch:
   workflow_run:
     workflows: ["Sync SEC data to Supabase"]
