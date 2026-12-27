@@ -87,8 +87,35 @@ async function optimize(job) {
   return { count, sourceBytes, outputBytes, source: job.source, output: job.output };
 }
 
+
+async function publishPortraitOverrides() {
+  const portraits = path.join(root, "web-images", "player-portraits");
+  const directory = path.join(portraits, "overrides");
+  let entries;
+  try { entries = await fs.readdir(directory); }
+  catch (error) { if (error.code === "ENOENT") return; throw error; }
+  const portraitFiles = await walk(portraits);
+  for (const entry of entries) {
+    const match = /^([1-9]\d*)\.(?:png|webp)\.webp$/i.exec(entry);
+    if (!match) continue;
+    const source = path.join(directory, entry);
+    const targets = new Set([
+      path.join(root, "web-images", "players", match[1] + ".png.webp"),
+      ...portraitFiles.filter(file => path.basename(file) === match[1] + ".png.webp" && file !== source)
+    ]);
+    const image = await fs.readFile(source);
+    for (const target of targets) {
+      await ensureDir(path.dirname(target));
+      await fs.writeFile(target, image);
+    }
+  }
+  console.log("Published uploaded portrait overrides.");
+}
+
 const results = [];
 for (const job of jobs) results.push(await optimize(job));
+
+await publishPortraitOverrides();
 
 for (const row of results) {
   const before = (row.sourceBytes / 1024 / 1024).toFixed(1);
