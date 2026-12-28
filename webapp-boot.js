@@ -55,11 +55,18 @@
   // Defer until the site's existing initialization and observer guards finish.
   setTimeout(function () {
     const script = document.createElement('script');
-    script.src = '/webapp-shell.js?v=20261226-github-fa';
+    script.src = '/webapp-shell.js?v=20261228-mobile-saved-data';
     script.onerror = function () { document.documentElement.classList.remove('seh-web-app'); };
     const push = document.createElement('script');
     push.src = '/webapp-push.js?v=1';
-    push.onload = push.onerror = function () { document.head.appendChild(script); };
+    push.onload = push.onerror = function () {
+      if (typeof window.SEH_readSavedPublicJson === 'function') { document.head.appendChild(script); return; }
+      const data = document.createElement('script');
+      data.src = '/public-hockey-snapshot-v1.js?v=20261228-mobile-saved-data';
+      data.onload = function () { document.head.appendChild(script); };
+      data.onerror = function () { document.documentElement.classList.remove('seh-web-app'); };
+      document.head.appendChild(data);
+    };
     document.head.appendChild(push);
   }, 100);
   if ('serviceWorker' in navigator) {

@@ -3,9 +3,19 @@
   const base='/data/winter-builds-v1/';
   const memo=new Map();
   const saved=()=>new URLSearchParams(location.search).get('historySource')!=='supabase';
+  async function readSavedJson(path){
+    if(!/^\/data\/[a-zA-Z0-9_./-]+\.json$/.test(path)||path.includes('..'))throw Error('Ogiltig publik datafil');
+    let lastError;
+    for(const url of [path,'https://raw.githubusercontent.com/sweehockey-svg/sweehockey-svg.github.io/main'+path]){
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+      try{const response=await fetch(url,{cache:'no-cache',signal:controller.signal});if(!response.ok)throw Error('Sparade uppgifter: HTTP '+response.status);return await response.json();}
+      catch(error){lastError=error;}finally{clearTimeout(timer);}
+    }
+    throw lastError;
+  }
   function load(name){
     if(!['source','team-history','clubs','official-rosters','transfers','player-cards'].includes(name))return Promise.reject(Error('Unknown snapshot'));
-    if(!memo.has(name))memo.set(name,fetch(base+name+'.json').then(r=>{if(!r.ok)throw Error('Sparade uppgifter: HTTP '+r.status);return r.json();}).then(data=>{if(data.version!==1||data.dataset!==name)throw Error('Ogiltiga sparade uppgifter');return data;}).catch(e=>{memo.delete(name);throw e;}));
+    if(!memo.has(name))memo.set(name,readSavedJson(base+name+'.json').then(data=>{if(data.version!==1||data.dataset!==name)throw Error('Ogiltiga sparade uppgifter');return data;}).catch(e=>{memo.delete(name);throw e;}));
     return memo.get(name);
   }
   const norm=s=>String(s||'').trim().toLocaleLowerCase('sv-SE').replace(/\s+/g,' ');
@@ -52,8 +62,7 @@
   function savedEclFacts(key){
     if(!/^[a-f0-9]{64}$/.test(key||''))return Promise.resolve({});
     if(!faHistoryMemo.has(key)){
-      const promise=fetch('/data/player-profiles-v1/'+key.slice(0,2)+'/'+key+'.json')
-        .then(response=>{if(!response.ok)throw Error('Sparad spelarprofil saknas');return response.json();})
+      const promise=readSavedJson('/data/player-profiles-v1/'+key.slice(0,2)+'/'+key+'.json')
         .then(profile=>{if(profile.version!==1||profile.player_key!==key||!Array.isArray(profile.history))throw Error('Ogiltig sparad spelarprofil');return latestEclFacts(profile.history);})
         .catch(()=>{faHistoryMemo.delete(key);return {};});
       faHistoryMemo.set(key,promise);
@@ -82,9 +91,7 @@
 
   let faSnapshotPromise;
   function structuredFa(){
-    if(!faSnapshotPromise)faSnapshotPromise=fetch('/data/free-agents-v1/public.json').then(r=>{
-      if(!r.ok)throw Error('Sparade FA-annonser: HTTP '+r.status); return r.json();
-    }).then(data=>{
+    if(!faSnapshotPromise)faSnapshotPromise=readSavedJson('/data/free-agents-v1/public.json').then(data=>{
       if(data.version!==1||data.dataset!=='free-agents-public'||!Number.isFinite(Date.parse(data.exported_at))||
          !Array.isArray(data.rows)||data.rows.some(r=>!r||typeof r.display_gamertag!=='string'||(r.player_key!==null&&!/^[a-f0-9]{64}$/.test(r.player_key))))throw Error('Ogiltiga sparade FA-annonser');
       return data;
@@ -119,6 +126,7 @@
     return enrichFaHistory(out);
   }
   window.SEH_savedBuildData=load;
+  window.SEH_readSavedPublicJson=readSavedJson;
   window.SEH_savedBuildPlayerCards=cards;
   window.SEH_useSavedBuildData=saved;
   window.SEH_savedFreeAgentPreview=preview;
