@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 234348)
-Total output lines: 19564
-
 (function () {
   // Web edition of the verified Android 5.30 shell. Loaded only in web-app mode.
   const ROOT = 'https://www.svenskehockey.se/';
@@ -9365,7 +9362,2181 @@ body.seh-content-mode .seh-player-native-numbers{display:grid!important;grid-tem
   function updateFavCount(){const c=getFavs().length;const e=document.getElementById('seh-fav-count');if(e)e.textContent=c?`${c} sparade`:'';}
   let sehPushRegistrationPending=false;
   function sehPushPlugin(){return window.Capacitor?.Plugins?.PushNotifications||null;}
-  function sehPushErrorText(erro…24348 tokens truncated… if(!txt || txt.length>500) return false;
+  function sehPushErrorText(error){return String(error?.error||error?.message||error||'Okänt fel').slice(0,180);}
+  function sehSetPushStatus(text,tone=''){
+    const status=document.getElementById('seh-notify-status');
+    if(status){status.textContent=text;status.dataset.tone=tone;}
+  }
+  function sehPushPreferences(){
+    const defaults={important:true,news:true,sec:true,ecl:true};
+    try{return {...defaults,...JSON.parse(localStorage.getItem(PUSH_PREFS_KEY)||'{}')};}catch(_){return defaults;}
+  }
+  function sehApplyPushTopics(preferences=sehPushPreferences()){
+    try{window.SehNative?.configurePushTopics?.(JSON.stringify(preferences));}catch(error){console.warn('[Svensk eHockey] Push topics failed',error);}
+  }
+  function sehRenderPushTopics(wanted){
+    const panel=document.getElementById('seh-push-topics');if(panel)panel.hidden=!wanted;
+    const preferences=sehPushPreferences();
+    document.querySelectorAll('[data-seh-push-topic]').forEach(button=>{
+      const enabled=preferences[button.dataset.sehPushTopic]!==false;
+      button.setAttribute('aria-pressed',enabled?'true':'false');button.querySelector('.seh-switch')?.classList.toggle('on',enabled);
+    });
+  }
+  function sehTogglePushTopic(event){
+    const key=event.currentTarget?.dataset?.sehPushTopic;if(!key)return;
+    if(window.__SEH_WEB_APP__)return window.SehWebPush?.topic(key);
+    const preferences=sehPushPreferences();preferences[key]=preferences[key]===false;localStorage.setItem(PUSH_PREFS_KEY,JSON.stringify(preferences));
+    sehRenderPushTopics(localStorage.getItem(NOTIFY_KEY)==='1');if(localStorage.getItem(NOTIFY_KEY)==='1')sehApplyPushTopics(preferences);
+  }
+  function renderNotifyToggle(){
+    if(window.__SEH_WEB_APP__){
+      if(window.SehWebPush){window.SehWebPush.render();return;}
+      const button=document.getElementById('seh-notify-toggle');
+      if(button){button.disabled=true;button.classList.remove('on');button.setAttribute('aria-checked','false');}
+      sehRenderPushTopics(false);
+      sehSetPushStatus('Push kunde inte laddas. Öppna webbappen igen.');
+      return;
+    }
+    const button=document.getElementById('seh-notify-toggle');
+    const wanted=localStorage.getItem(NOTIFY_KEY)==='1';
+    const token=localStorage.getItem(PUSH_TOKEN_KEY)||'';
+    const error=localStorage.getItem(PUSH_ERROR_KEY)||'';
+    if(button){button.classList.toggle('on',wanted);button.setAttribute('aria-checked',wanted?'true':'false');button.disabled=sehPushRegistrationPending;}
+    sehRenderPushTopics(wanted);
+    if(error)sehSetPushStatus(error,'error');
+    else if(wanted&&token)sehSetPushStatus('Aktiverade på den här mobilen.','success');
+    else if(wanted)sehSetPushStatus('Registrerar mobilen hos Firebase…');
+    else sehSetPushStatus('Nyheter och SEC.');
+  }
+  async function sehInstallPushListeners(plugin){
+    if(window.__SEH_PUSH_LISTENERS_INSTALLED__||!plugin)return;
+    window.__SEH_PUSH_LISTENERS_INSTALLED__=true;
+    try{
+      await plugin.addListener('registration',token=>{
+      const value=String(token?.value||'').trim();
+      if(!value)return;
+      localStorage.setItem(PUSH_TOKEN_KEY,value);
+      localStorage.setItem(NOTIFY_KEY,'1');
+      localStorage.removeItem(PUSH_ERROR_KEY);
+      window.__SEH_PUSH_TOKEN__=value;
+      console.info('[Svensk eHockey] FCM registration ready',value);
+      sehApplyPushTopics();
+      sehPushRegistrationPending=false;
+      renderNotifyToggle();
+      });
+      await plugin.addListener('registrationError',error=>{
+      localStorage.removeItem(PUSH_TOKEN_KEY);
+      localStorage.setItem(PUSH_ERROR_KEY,`Push kunde inte aktiveras: ${sehPushErrorText(error)}`);
+      sehPushRegistrationPending=false;
+      renderNotifyToggle();
+      });
+      await plugin.addListener('pushNotificationReceived',notification=>{window.__SEH_LAST_PUSH__=notification;});
+      await plugin.addListener('pushNotificationActionPerformed',action=>{
+      const data=action?.notification?.data||{};
+      const target=String(data.url||data.route||data.hash||'').trim();
+      if(target)nativeNavigate(target);
+      });
+    }catch(error){window.__SEH_PUSH_LISTENERS_INSTALLED__=false;throw error;}
+  }
+  async function sehEnablePushNotifications(){
+    const plugin=sehPushPlugin();
+    if(!plugin){localStorage.setItem(PUSH_ERROR_KEY,'Push stöds inte i den här appversionen.');renderNotifyToggle();return false;}
+    sehPushRegistrationPending=true;localStorage.removeItem(PUSH_ERROR_KEY);renderNotifyToggle();
+    try{
+      await sehInstallPushListeners(plugin);
+      let permission=await plugin.checkPermissions();
+      if(permission.receive==='prompt'||permission.receive==='prompt-with-rationale')permission=await plugin.requestPermissions();
+      if(permission.receive!=='granted')throw new Error('Notisbehörigheten nekades. Aktivera notiser i Androids appinställningar.');
+      await plugin.createChannel?.({id:'seh_updates',name:'Svensk eHockey',description:'Nyheter och SEC',importance:4,visibility:1,vibration:true});
+      localStorage.setItem(NOTIFY_KEY,'1');
+      await plugin.register();
+      renderNotifyToggle();
+      return true;
+    }catch(error){
+      sehPushRegistrationPending=false;localStorage.setItem(NOTIFY_KEY,'0');localStorage.removeItem(PUSH_TOKEN_KEY);
+      localStorage.setItem(PUSH_ERROR_KEY,sehPushErrorText(error));renderNotifyToggle();return false;
+    }
+  }
+  async function sehDisablePushNotifications(){
+    const plugin=sehPushPlugin();sehPushRegistrationPending=true;renderNotifyToggle();
+    sehApplyPushTopics({important:false,news:false,sec:false,ecl:false});
+    try{await plugin?.unregister?.();}catch(error){console.warn('[Svensk eHockey] Push unregister failed',error);}
+    sehPushRegistrationPending=false;localStorage.setItem(NOTIFY_KEY,'0');localStorage.removeItem(PUSH_TOKEN_KEY);localStorage.removeItem(PUSH_ERROR_KEY);
+    delete window.__SEH_PUSH_TOKEN__;renderNotifyToggle();
+  }
+  function sehTogglePushNotifications(){if(window.__SEH_WEB_APP__)return window.SehWebPush?.toggle();return localStorage.getItem(NOTIFY_KEY)==='1'?sehDisablePushNotifications():sehEnablePushNotifications();}
+  async function sehInitializePushNotifications(){
+    const plugin=sehPushPlugin();if(!plugin||window.__SEH_PUSH_INITIALIZED__)return;
+    window.__SEH_PUSH_INITIALIZED__=true;
+    await sehInstallPushListeners(plugin);
+    const savedToken=localStorage.getItem(PUSH_TOKEN_KEY)||'';if(savedToken)window.__SEH_PUSH_TOKEN__=savedToken;
+    if(localStorage.getItem(NOTIFY_KEY)==='1'){sehApplyPushTopics();sehEnablePushNotifications();}else renderNotifyToggle();
+  }
+  function isTopLevelRoute(){
+    const r=route();
+    return ['home','news','players','teams','records','shop','sec','ecl'].includes(r.kind);
+  }
+
+  function textNorm(el){
+    return (el&&el.textContent?el.textContent:'').replace(/\s+/g,' ').trim().toLowerCase();
+  }
+
+  function nearestBlock(el){
+    if(!el)return null;
+    let n=el;
+    while(n&&n!==document.body){
+      const tag=(n.tagName||'').toLowerCase();
+      const r=n.getBoundingClientRect?n.getBoundingClientRect():{height:0};
+      if(['section','article','header'].includes(tag) || (r.height>220 && n.children && n.children.length>1)) return n;
+      n=n.parentElement;
+    }
+    return el.parentElement;
+  }
+
+  function markCompactByHeading(pattern){
+    const heads=[...document.querySelectorAll('h1,h2,h3')];
+    const h=heads.find(x=>pattern.test(textNorm(x)));
+    if(!h)return;
+    const block=nearestBlock(h);
+    if(block && !block.closest?.('#seh-native-directory-root') && !block.id?.startsWith('seh-')) block.classList.add('seh-native-compact-hero');
+  }
+
+  function markIntroParagraphs(patterns){
+    const ps=[...document.querySelectorAll('p')];
+    ps.forEach(p=>{
+      const t=textNorm(p);
+      if(patterns.some(rx=>rx.test(t))){
+        const block=nearestBlock(p);
+        if(block && !block.closest?.('#seh-native-directory-root') && !block.id?.startsWith('seh-')) block.classList.add('seh-native-compact-intro');
+      }
+    });
+  }
+
+  function nativeHeadConfig(){
+    return null;
+  }
+
+  function ensureNativeContentHead(){
+    const cfg=nativeHeadConfig();
+    let head=document.getElementById('seh-native-content-head');
+    if(!cfg){
+      if(head)head.remove();
+      return;
+    }
+    if(!head){
+      head=document.createElement('section');
+      head.id='seh-native-content-head';
+      head.className='seh-native-content-head';
+    }
+    head.innerHTML=`<div class="k">${cfg.kicker}</div><h2>${cfg.title}</h2><p>${cfg.text}</p>`;
+    const top=document.getElementById('seh-native-top');
+    if(top && top.nextSibling!==head) top.insertAdjacentElement('afterend',head);
+    else if(!head.isConnected) document.body.prepend(head);
+  }
+
+  function applyAggressiveAppContent(){
+    const r=route();
+    if(!['news','players','teams','shop','sec'].includes(r.kind)) return;
+
+    // Remove/compact the big website-style hero sections based on their actual visible headings/text.
+    if(r.kind==='news'){
+      markCompactByHeading(/^(nyheter|svensk ehockey.*nyheter)$/i);
+      markIntroParagraphs([/artiklar, uppdateringar och notiser/,/svenska ehockeyscenen/]);
+    }
+    if(r.kind==='players'){
+      markCompactByHeading(/svenska spelare|spelare$/i);
+      markIntroParagraphs([/här hittar du svenska spelare/,/svenskt spelarregister/,/profiler med historik/,/sorterbart på klubbar/]);
+    }
+    if(r.kind==='teams'){
+      markCompactByHeading(/svenska lag|laghistoria|lag$/i);
+      markIntroParagraphs([/svenska lag genom åren/,/klubbhistorik/]);
+    }
+    if(r.kind==='shop'){
+      markCompactByHeading(/^shop$/i);
+      markIntroParagraphs([/officiell svensk ehockey-merch/,/utan vinstsyfte/,/lag & personliga produkter/,/kontakt/]);
+    }
+    if(r.kind==='sec'){
+      markCompactByHeading(/svenska ehockey cupen/i);
+      markIntroParagraphs([/välkommen till svenska ehockey cupen/,/sidan uppdateras kontinuerligt/]);
+    }
+  }
+
+  const SEC_MAIN_TABS=['Översikt','Lag','Tabell','Matcher','Slutspel','Statistik'];
+  const SEC_MORE_TABS=['Regler','Draften'];
+
+  function normSecText(v){
+    return String(v||'').replace(/\s+/g,' ').trim().toLocaleLowerCase('sv-SE');
+  }
+
+  function findSecAction(label){
+    const wanted=normSecText(label);
+    const nodes=[...document.querySelectorAll('a,button,[role="button"]')];
+    return nodes.find(el=>{
+      if(el.closest('#seh-sec-subnav')||el.closest('#seh-sec-more-menu')) return false;
+      return normSecText(el.textContent)===wanted;
+    })||null;
+  }
+
+  function findSecOriginalNav(){
+    const hits=[...SEC_MAIN_TABS,...SEC_MORE_TABS].map(findSecAction).filter(Boolean);
+    if(hits.length<4) return null;
+
+    let node=hits[0].parentElement;
+    while(node && node!==document.body){
+      const count=hits.filter(el=>node.contains(el)).length;
+      if(count>=Math.min(6,hits.length)){
+        const rect=node.getBoundingClientRect();
+        if(rect.height>0 && rect.height<360) return node;
+      }
+      node=node.parentElement;
+    }
+    return null;
+  }
+
+  function clickSecAction(label){
+    const original=findSecAction(label);
+    closeSecMore();
+
+    document.querySelectorAll('#seh-sec-subnav [data-sec-tab]').forEach(b=>{
+      b.classList.toggle('on',normSecText(b.dataset.secTab)===normSecText(label));
+    });
+
+    if(original){
+      original.click();
+      setTimeout(()=>window.scrollTo({top:0,behavior:'smooth'}),120);
+      return;
+    }
+
+    // Fallback for sections that are anchors rather than buttons.
+    const wanted=normSecText(label);
+    const heading=[...document.querySelectorAll('h1,h2,h3,h4')].find(h=>{
+      const t=normSecText(h.textContent);
+      return t===wanted || t.startsWith(wanted);
+    });
+    if(heading) heading.scrollIntoView({behavior:'smooth',block:'start'});
+  }
+
+  function closeSecMore(){
+    document.getElementById('seh-sec-more-menu')?.classList.remove('show');
+  }
+
+  function toggleSecMore(btn){
+    const menu=document.getElementById('seh-sec-more-menu');
+    if(!menu)return;
+    const opening=!menu.classList.contains('show');
+    closeSecMore();
+    if(!opening)return;
+
+    const r=btn.getBoundingClientRect();
+    const w=Math.min(170,window.innerWidth-20);
+    menu.style.width=w+'px';
+    menu.style.left=Math.min(window.innerWidth-w-10,Math.max(10,r.right-w))+'px';
+    menu.style.bottom='auto';
+    menu.style.top=(r.bottom+6)+'px';
+    menu.style.maxHeight=Math.max(40,window.innerHeight-r.bottom-90)+'px';
+    menu.style.overflowY='auto';
+    menu.classList.add('show');
+  }
+
+  function ensureSecSubnav(){
+    let nav=document.getElementById('seh-sec-subnav');
+    let menu=document.getElementById('seh-sec-more-menu');
+    const inCup=isSecCup();
+
+    document.body?.classList.toggle('seh-sec-cup', inCup);
+
+    if(!inCup){
+      if(nav)nav.remove();
+      if(menu)menu.remove();
+
+      // If we leave a cup, restore the website's own cup navigation if one had
+      // previously been hidden by the app shell.
+      document.querySelectorAll('[data-seh-sec-original-nav="1"]').forEach(el=>{
+        el.style.removeProperty('display');
+        el.removeAttribute('data-seh-sec-original-nav');
+      });
+      return;
+    }
+
+    // Hide the website's large SEC button matrix but keep its controls in the DOM
+    // so the app tabs can trigger the site's own navigation logic.
+    const originalNav=findSecOriginalNav();
+    if(originalNav && originalNav.id!=='seh-sec-subnav'){
+      originalNav.setAttribute('data-seh-sec-original-nav','1');
+      originalNav.style.setProperty('display','none','important');
+    }
+
+    if(!nav){
+      nav=document.createElement('nav');
+      nav.id='seh-sec-subnav';
+      nav.setAttribute('aria-label','SEC navigation');
+      nav.innerHTML=
+        SEC_MAIN_TABS.map((label,i)=>`<button type="button" data-sec-tab="${label}" class="${i===0?'on':''}">${label}</button>`).join('')+
+        `<div class="seh-sec-more-wrap"><button type="button" id="seh-sec-more-btn">Mer</button></div>`+
+        `<span class="seh-sec-scroll-hint" aria-hidden="true">›</span>`;
+
+      const top=document.getElementById('seh-native-top');
+      if(top) top.insertAdjacentElement('afterend',nav);
+      else document.body.prepend(nav);
+
+      nav.querySelectorAll('[data-sec-tab]').forEach(btn=>{
+        btn.onclick=()=>clickSecAction(btn.dataset.secTab);
+      });
+      nav.querySelector('#seh-sec-more-btn').onclick=e=>toggleSecMore(e.currentTarget);
+
+      const updateSecScrollHint=()=>{
+        const hint=nav.querySelector('.seh-sec-scroll-hint');
+        if(!hint)return;
+        const hasMore=nav.scrollWidth > nav.clientWidth + 6;
+        const atEnd=nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 8;
+        hint.classList.toggle('hide', !hasMore || atEnd);
+      };
+      nav.addEventListener('scroll',updateSecScrollHint,{passive:true});
+      setTimeout(updateSecScrollHint,80);
+      setTimeout(updateSecScrollHint,400);
+    }
+
+    if(!menu){
+      menu=document.createElement('div');
+      menu.id='seh-sec-more-menu';
+      menu.innerHTML=SEC_MORE_TABS.map(label=>`<button type="button" data-sec-more="${label}">${label}</button>`).join('');
+      document.body.appendChild(menu);
+      menu.querySelectorAll('[data-sec-more]').forEach(btn=>{
+        btn.onclick=()=>clickSecAction(btn.dataset.secMore);
+      });
+    }
+  }
+
+
+  function commonAncestor(nodes){
+    if(!nodes||!nodes.length)return null;
+    let a=nodes[0];
+    while(a&&a!==document.body){
+      if(nodes.every(n=>a.contains(n))) return a;
+      a=a.parentElement;
+    }
+    return null;
+  }
+
+  function visible(el){
+    if(!el)return false;
+    const r=el.getBoundingClientRect();
+    const s=getComputedStyle(el);
+    return r.width>0 && r.height>0 && s.display!=='none' && s.visibility!=='hidden';
+  }
+
+  function adaptTables(){
+    document.querySelectorAll('table').forEach(table=>{
+      if(table.closest('.seh-mobile-table-wrap'))return;
+      const wrap=document.createElement('div');
+      wrap.className='seh-mobile-table-wrap';
+      table.parentNode?.insertBefore(wrap,table);
+      wrap.appendChild(table);
+    });
+  }
+
+
+  function adaptEclStatisticsMobile(){
+    if(route().kind!=='ecl-season')return;
+    const section=document.querySelector('.season-data-section[data-season-section="statistics"]');
+    if(!section || section.hidden)return;
+
+    const statTable=section.querySelector('table.season-stat-table');
+    if(!statTable)return;
+
+    const headers=[...statTable.querySelectorAll('thead th')];
+    if(headers.length<4)return;
+    const labels=headers.map(th=>(th.textContent||'').replace(/\s+/g,' ').trim());
+    const statCount=Math.max(1,headers.length-3);
+
+    statTable.classList.add('seh-ecl-mobile-table');
+    statTable.style.setProperty('--seh-ecl-stat-count',String(statCount));
+    statTable.querySelectorAll('tbody tr').forEach(row=>{
+      const cells=[...row.children].filter(el=>el.tagName==='TD');
+      if(cells.length!==headers.length)return;
+      row.style.setProperty('--seh-ecl-stat-count',String(statCount));
+      cells.forEach((cell,index)=>{
+        if(index>=3)cell.setAttribute('data-seh-ecl-label',labels[index]||'');
+      });
+    });
+
+    const host=section.querySelector('.season-stat-table-host') || statTable.parentElement;
+    if(!host)return;
+    let sortbar=host.querySelector(':scope > .seh-ecl-mobile-sortbar');
+    if(!sortbar){
+      sortbar=document.createElement('div');
+      sortbar.className='seh-ecl-mobile-sortbar';
+      host.insertBefore(sortbar,host.firstChild);
+    }
+    const sortSignature=headers.slice(3).map(th=>{
+      const button=th.querySelector('button[data-season-stat-sort]');
+      return `${(button?.textContent||'').replace(/\s+/g,' ').trim()}:${button?.classList.contains('is-active')?'1':'0'}`;
+    }).join('|');
+    if(sortbar.dataset.signature===sortSignature)return;
+    sortbar.dataset.signature=sortSignature;
+    sortbar.replaceChildren();
+    headers.slice(3).forEach(th=>{
+      const original=th.querySelector('button[data-season-stat-sort]');
+      if(!original)return;
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=(original.textContent||'').replace(/\s+/g,' ').trim();
+      button.classList.toggle('is-active',original.classList.contains('is-active'));
+      button.addEventListener('click',()=>original.click());
+      sortbar.appendChild(button);
+    });
+  }
+
+  function findCompactCard(seed, kind){
+    if(!seed)return null;
+    let n=seed;
+    while(n&&n!==document.body){
+      const r=n.getBoundingClientRect();
+      const txt=(n.innerText||'').trim();
+      if(r.width>240 && r.height>170 && r.height<900 && txt.length>20){
+        const hasImg=!!n.querySelector('img');
+        if(hasImg && (n.tagName==='ARTICLE' || /card|item|row|player|team/i.test(n.className||''))){
+          return n;
+        }
+      }
+      n=n.parentElement;
+    }
+    return null;
+  }
+
+  function firstTextMatch(root, regex){
+    const nodes=[...root.querySelectorAll('span,p,div,small,strong,b')];
+    for(const el of nodes){
+      if(el.children.length>3) continue;
+      const t=(el.textContent||'').replace(/\s+/g,' ').trim();
+      const m=t.match(regex);
+      if(m) return {text:t,match:m,el};
+    }
+    return null;
+  }
+
+  function cardImage(root){
+    const img=root.querySelector('img');
+    if(!img)return '';
+    return img.currentSrc || img.getAttribute('src') || img.getAttribute('data-src') || img.getAttribute('data-lazy-src') || '';
+  }
+
+  const PLAYER_FALLBACK_IMAGE = 'https://sweehockey-svg.github.io/web-images/players/1DEFAULTBILDID.png.webp';
+
+  function safePlayerImage(src){
+    return sehWebAppPlayerImage(src);
+  }
+
+  function applyPlayerImageFallback(img){
+    if(!img)return;
+    img.onerror=()=>{
+      img.onerror=null;
+      img.src=PLAYER_FALLBACK_IMAGE;
+    };
+  }
+
+  function cardLink(root){
+    const a=root.matches?.('a[href]') ? root : root.querySelector('a[href]');
+    return a?.href || '';
+  }
+
+  function playerNameFromCard(card){
+    const direct=card.querySelector('h1,h2,h3,h4,.player-name,.player-card-name,[class*="player-name"],[class*="gamertag"]');
+    const directText=(direct?.textContent||'').replace(/\s+/g,' ').trim();
+    if(directText && directText.length<=60)return directText;
+
+    const rejected=/^(UTESPELARE|MÅLVAKT|GOALIE|FORWARD|DEFENDER|SENAST|MATCHER|SÄSONGER|KLUBBAR)$/i;
+    const leaves=[...card.querySelectorAll('a,span,strong,b,div,p')].filter(el=>{
+      if(el.children.length>0)return false;
+      const t=(el.textContent||'').replace(/\s+/g,' ').trim();
+      if(!t || t.length<2 || t.length>45)return false;
+      if(rejected.test(t))return false;
+      if(/^\d[\d\s,.]*(p|g|a|matcher|säsonger|klubbar)?$/i.test(t))return false;
+      if(/^(ECL|SEC|SCL|FCL|RCL|GCL|eSHL|SM|ITHL|LGEL)(\b|\s|,)/i.test(t))return false;
+      return /[A-Za-zÅÄÖåäö]/.test(t);
+    });
+    leaves.sort((a,b)=>{
+      const af=parseFloat(getComputedStyle(a).fontSize)||0;
+      const bf=parseFloat(getComputedStyle(b).fontSize)||0;
+      if(bf!==af)return bf-af;
+      return ((a.textContent||'').trim().length)-((b.textContent||'').trim().length);
+    });
+
+    const leafName=(leaves[0]?.textContent||'').replace(/\s+/g,' ').trim();
+    if(leafName)return leafName;
+
+    // Some versions of the web player card don't expose the gamertag in a
+    // dedicated heading/class. In that DOM the visible card text starts with
+    // "<gamertag> UTESPELARE/MÅLVAKT". Use that as a robust app fallback so
+    // rebuildPlayerCard() never leaves the desktop statistics card squeezed
+    // into the two-column mobile grid.
+    const cardText=(card.innerText||card.textContent||'').replace(/\s+/g,' ').trim();
+    const roleMatch=cardText.match(/^(.{2,60}?)\s+(?:UTESPELARE|MÅLVAKT|GOALIE|FORWARD|DEFENDER)(?:\s|$)/i);
+    if(roleMatch){
+      const roleName=roleMatch[1].trim();
+      if(roleName && !rejected.test(roleName))return roleName;
+    }
+
+    const imgAlt=(card.querySelector('img')?.getAttribute('alt')||'').replace(/\s+/g,' ').trim();
+    if(imgAlt && imgAlt.length<=60 && !/^(spelare|player|profil|portrait|avatar|bild)$/i.test(imgAlt)){
+      return imgAlt;
+    }
+
+    return '';
+  }
+
+  function rebuildPlayerCard(card){
+    if(card.classList.contains('seh-rebuilt')){
+      const existingName=(card.querySelector('.seh-cp-name')?.textContent||'').replace(/\s+/g,' ').trim();
+      if(existingName)decoratePlayerCardRanking(card,existingName);
+      return;
+    }
+
+    const name=playerNameFromCard(card);
+    const photo=cardImage(card) || PLAYER_FALLBACK_IMAGE;
+    if(!name)return;
+
+    const clubHit=firstTextMatch(card,/(\d+)\s+klubbar/i);
+    const matchHit=firstTextMatch(card,/([\d\s]+)\s+matcher/i);
+
+    // Pick the shortest element that actually starts with "Senast:".
+    const latestCandidates=[...card.querySelectorAll('p,div,span,small')]
+      .map(el=>({el,text:(el.textContent||'').replace(/\s+/g,' ').trim()}))
+      .filter(x=>/^Senast\s*:/i.test(x.text));
+    latestCandidates.sort((a,b)=>a.text.length-b.text.length);
+    const latestRaw=latestCandidates[0]?.text || '';
+
+    // The site also shows the player's competition/division history. Keep it,
+    // but render it separately so "Senast" stays readable.
+    const historyCandidates=[...card.querySelectorAll('p,div,span,small')]
+      .map(el=>(el.textContent||'').replace(/\s+/g,' ').trim())
+      .filter(t=>{
+        if(!t || /^Senast\s*:/i.test(t) || t.length>140) return false;
+        const hits=(t.match(/\b(ECL|eSHL|SCL|SEC|SM|6v6|Elite|Lite|Pro|Core|Neo)\b/gi)||[]).length;
+        return hits>=3;
+      })
+      .sort((a,b)=>a.length-b.length);
+    const history=historyCandidates[0] || '';
+
+    const wrap=document.createElement(cardLink(card)?'a':'div');
+    wrap.className='seh-compact-player';
+    if(wrap.tagName==='A') wrap.href=cardLink(card);
+
+    const clubs=clubHit ? `${clubHit.match[1]} klubbar` : '';
+    const matches=matchHit ? `${matchHit.match[1].replace(/\s+/g,' ').trim()} matcher` : '';
+    const shortMatches = matches ? matches.replace(/\s*matcher$/i,' m') : '';
+
+    // Remove any accidental history suffix from the latest line if the DOM grouped both together.
+    let latest=latestRaw;
+    if(history && latest.endsWith(history)){
+      latest=latest.slice(0,-history.length).trim();
+    }
+
+    wrap.innerHTML=`
+      <div class="seh-cp-name"></div>
+      <img class="seh-cp-photo" alt="">
+      <div class="seh-cp-summary">
+        ${(clubs||shortMatches)?`<div class="seh-cp-inline">
+          ${clubs?`<div class="seh-cp-line">${clubs}</div>`:''}
+          ${(clubs&&shortMatches)?`<span class="seh-cp-dot">•</span>`:''}
+          ${shortMatches?`<div class="seh-cp-line">${shortMatches}</div>`:''}
+        </div>`:''}
+        ${latest?`<div class="seh-cp-latestbox"><span class="seh-cp-kicker">Senast</span><div class="seh-cp-latest"></div></div>`:''}
+        ${history?`<div class="seh-cp-history"></div>`:''}
+      </div>
+    `;
+
+    wrap.querySelector('.seh-cp-name').textContent=name;
+    const img=wrap.querySelector('.seh-cp-photo');
+    applyPlayerImageFallback(img);
+    img.src=safePlayerImage(photo);
+    img.alt=name;
+    if(latest) wrap.querySelector('.seh-cp-latest').textContent=latest.replace(/^Senast\s*:\s*/i,'');
+    if(history) wrap.querySelector('.seh-cp-history').textContent=history;
+
+    card.appendChild(wrap);
+    card.classList.add('seh-rebuilt');
+    decoratePlayerCardRanking(card,name);
+  }
+
+  function sehCompactTeamListTournamentLabel(value){
+    try{return sehTeamCompactTournamentLabel(value||'');}catch(_){return String(value||'').replace(/\b6v6\b/gi,' ').replace(/\s+/g,' ').trim();}
+  }
+
+  function sehTeamTopPlayerName(value){
+    return String(value||'')
+      .replace(/,?\s*[–-]?\s*\d[\d\s.,]*\s*p\b.*$/i,'')
+      .replace(/\s+/g,' ')
+      .trim();
+  }
+
+  function sehTeamDirectoryNameKey(value){
+    return String(value||'')
+      .normalize('NFKC')
+      .replace(/\s+/g,' ')
+      .trim()
+      .toLocaleLowerCase('sv-SE');
+  }
+
+  let sehTeamTopAvatarObserver=null;
+  const sehTeamTopAvatarJobs=new WeakMap();
+
+  function sehRunTeamTopAvatarJob(wrap){
+    const job=sehTeamTopAvatarJobs.get(wrap);
+    if(!job||!wrap?.isConnected)return;
+    sehTeamTopAvatarJobs.delete(wrap);
+
+    try{
+      loadZeroPlayerDirectory().then(rows=>{
+        if(!wrap?.isConnected)return;
+        const targetKey=sehTeamDirectoryNameKey(job.name);
+        const player=(Array.isArray(rows)?rows:[]).find(row=>
+          sehTeamDirectoryNameKey(row?.name)===targetKey
+        );
+        const photo=String(player?.photo||'').trim();
+        if(!photo)return;
+
+        const avatar=job.avatar;
+        if(!avatar?.isConnected)return;
+        const img=document.createElement('img');
+        img.alt='';
+        img.onerror=()=>avatar.classList.remove('has-photo');
+        img.onload=()=>avatar.classList.add('has-photo');
+        img.src=photo;
+        avatar.replaceChildren(img);
+      }).catch(()=>{});
+    }catch(_){}
+  }
+
+  function sehQueueTeamTopAvatar(wrap,top){
+    const avatar=wrap?.querySelector('.seh-ct-top-avatar');
+    const name=sehTeamTopPlayerName(top);
+    if(!avatar||!name)return;
+
+    sehTeamTopAvatarJobs.set(wrap,{avatar,name});
+
+    if('IntersectionObserver' in window){
+      if(!sehTeamTopAvatarObserver){
+        sehTeamTopAvatarObserver=new IntersectionObserver(entries=>{
+          entries.forEach(entry=>{
+            if(!entry.isIntersecting)return;
+            sehTeamTopAvatarObserver.unobserve(entry.target);
+            sehRunTeamTopAvatarJob(entry.target);
+          });
+        },{rootMargin:'180px 0px'});
+      }
+      sehTeamTopAvatarObserver.observe(wrap);
+      return;
+    }
+
+    sehRunTeamTopAvatarJob(wrap);
+  }
+
+  function rebuildTeamCard(card){
+    if(card.classList.contains('seh-rebuilt'))return;
+
+    const heading=card.querySelector('h1,h2,h3,h4');
+    const name=(heading?.textContent||'').replace(/\s+/g,' ').trim();
+    if(!name)return;
+
+    const logo=sehWebAppTeamLogo(cardImage(card),name);
+    const allText=(card.innerText||'').replace(/\s+/g,' ').trim();
+    const statFromLabel=(label)=>{
+      const re=new RegExp(label+'\\s*([\\d\\s]+)','i');
+      const m=allText.match(re);
+      return m ? m[1].replace(/\s+/g,' ').trim() : '';
+    };
+
+    const players=statFromLabel('SPELARE');
+    const tournaments=statFromLabel('TURNERINGAR');
+
+    const shortestStarting=(re)=>{
+      const vals=[...card.querySelectorAll('p,div,span,small')]
+        .map(el=>(el.textContent||'').replace(/\s+/g,' ').trim())
+        .filter(t=>re.test(t));
+      vals.sort((a,b)=>a.length-b.length);
+      return vals[0]||'';
+    };
+
+    let latest=shortestStarting(/^Senast\s*:/i).replace(/^Senast\s*:\s*/i,'');
+    let top=shortestStarting(/^Topp spelare\s*:/i).replace(/^Topp spelare\s*:\s*/i,'');
+    latest=latest.split(/Namnvariationer\s*:/i)[0].trim();
+    top=top.split(/Namnvariationer\s*:/i)[0].trim();
+    latest=sehCompactTeamListTournamentLabel(latest);
+
+    const badgeTexts=[];
+    [...card.querySelectorAll('span,a,button')].forEach(el=>{
+      const t=(el.textContent||'').replace(/\s+/g,' ').trim();
+      if(!t || t.length>18)return;
+      if(/^(SCL|SEC|ECL\b|ECL\s*[-–]|ECL\s+(Neo|Core|Lite|Pro|Elite)|SM|eSHL)/i.test(t)){
+        if(!badgeTexts.includes(t))badgeTexts.push(t);
+      }
+    });
+
+    const href=cardLink(card);
+    const wrap=document.createElement(href?'a':'div');
+    wrap.className='seh-compact-team';
+    if(href)wrap.href=href;
+
+    const initials=name
+      .split(/\s+/)
+      .map(x=>x.replace(/[^A-Za-zÅÄÖåäö0-9]/g,'').charAt(0))
+      .filter(Boolean)
+      .slice(0,2)
+      .join('')
+      .toUpperCase() || 'SE';
+
+    wrap.innerHTML=`
+      ${logo?'<img class="seh-ct-watermark" alt="" aria-hidden="true" loading="lazy" decoding="async">':''}
+      <div class="seh-ct-name"></div>
+      ${logo?'<img class="seh-ct-logo" alt="">':`<div class="seh-ct-logo-placeholder" aria-hidden="true">${initials}</div>`}
+      <div class="seh-ct-badges"></div>
+      <div class="seh-ct-stats">
+        <div class="seh-ct-stat"><b>Spelare</b><span>${players||'–'}</span></div>
+        <div class="seh-ct-stat"><b>Turneringar</b><span>${tournaments||'–'}</span></div>
+      </div>
+      ${latest?`<div class="seh-ct-latest"><strong>Senast</strong><span></span></div>`:''}
+      ${top?`<div class="seh-ct-top"><span class="seh-ct-top-avatar" aria-hidden="true"></span><span class="seh-ct-top-copy"><strong>Topp</strong> <span class="seh-ct-top-text"></span></span></div>`:''}
+    `;
+
+    wrap.querySelector('.seh-ct-name').textContent=name;
+    if(logo){
+      const img=wrap.querySelector('.seh-ct-logo');
+      const watermark=wrap.querySelector('.seh-ct-watermark');
+      const canonical=sehWebAppTeamLogo('',name);
+
+      /*
+       * V700:
+       * Do NOT set crossOrigin on the visible logo. Some source-logo hosts do
+       * not send CORS headers; crossOrigin="anonymous" therefore turned images
+       * that previously rendered correctly into broken images.
+       *
+       * Load the original source first, then the canonical GitHub logo.
+       */
+      let triedCanonical=false;
+      img.alt=name;
+      img.onerror=()=>{
+        if(!triedCanonical && canonical && img.src!==canonical){
+          triedCanonical=true;
+          img.src=canonical;
+          if(watermark)watermark.src=canonical;
+          return;
+        }
+
+        img.onerror=null;
+        img.remove();
+
+        if(watermark)watermark.remove();
+
+        const placeholder=document.createElement('div');
+        placeholder.className='seh-ct-logo-placeholder';
+        placeholder.setAttribute('aria-hidden','true');
+        placeholder.textContent=initials;
+        wrap.querySelector('.seh-ct-badges')?.insertAdjacentElement('beforebegin',placeholder);
+      };
+
+      img.onload=()=>{
+        /*
+         * Palette extraction is best-effort only. If canvas access is blocked
+         * by CORS, zeroApplyTeamPalette already fails safely and the card keeps
+         * the premium default gradient.
+         */
+        try{zeroApplyTeamPalette(wrap,name,img);}catch(_){}
+      };
+
+      img.src=logo;
+      if(watermark){
+        watermark.onerror=()=>{
+          watermark.onerror=null;
+          if(watermark.src!==canonical)watermark.src=canonical;
+          else watermark.remove();
+        };
+        watermark.src=logo;
+      }
+    }
+
+    const badges=wrap.querySelector('.seh-ct-badges');
+    badgeTexts.slice(0,4).forEach(t=>{
+      const b=document.createElement('span');
+      b.className='seh-ct-badge';
+      b.textContent=t;
+      badges.appendChild(b);
+    });
+
+    if(latest)wrap.querySelector('.seh-ct-latest span').textContent=latest;
+    if(top){
+      const topText=wrap.querySelector('.seh-ct-top-text');
+      if(topText)topText.textContent=top;
+
+      /*
+       * V703 / Desktop Dev V29:
+       * If the source already knows the SportsGamer player ID, use its PNG
+       * directly. This removes the final delayed stage where the full player
+       * directory had to load only to resolve the top-player avatar.
+       */
+      const directPhoto=String(card.dataset.topPlayerPhoto||'').trim();
+      const avatar=wrap.querySelector('.seh-ct-top-avatar');
+
+      if(directPhoto && avatar){
+        const img=document.createElement('img');
+        img.alt='';
+        img.onload=()=>avatar.classList.add('has-photo');
+        img.onerror=()=>{
+          avatar.classList.remove('has-photo');
+          img.remove();
+        };
+        img.src=directPhoto;
+        avatar.replaceChildren(img);
+      }else{
+        sehQueueTeamTopAvatar(wrap,top);
+      }
+    }
+
+    card.appendChild(wrap);
+    card.classList.add('seh-rebuilt');
+  }
+
+
+
+  /* ===== SPELARE V6: DIREKT FRÅN SERVERCACHE, INGEN DOM-SKRAPNING ===== */
+  const SEH_PLAYER_PAGE_SIZE=20;
+  const SEH_PLAYER_IMPL_VERSION='directory-card-v7-github-status';
+  const SEH_PLAYER_BATCH_SIZE=100;
+  const SEH_PLAYER_DIRECTORY_ENDPOINT='https://oujqnvrczdavqbqaavuh.supabase.co/functions/v1/app-player-directory?key=seh-player-directory-2026-v1&v=3';
+  const SEH_PLAYER_RANKING_ENDPOINT='https://oujqnvrczdavqbqaavuh.supabase.co/functions/v1/app-player-ranking?key=seh-player-ranking-2026-v1&v=11';
+  const SEH_PLAYER_DIVISIONS=[
+    'ECL','ECL Elite','ECL Pro','ECL Lite','ECL Core','ECL Neo',
+    'SCL','SEC','FCL','GCL','RCL','CSCL','NACL','eSHL','LGEL','SM','6HL',
+    'ITHL','ITHL Elite','ITHL Sweat','ITHL Rammer','ITHL Core'
+  ];
+
+  const previousZeroPlayerState=window.__SEH_ZERO_PLAYER_STATE__;
+  if(previousZeroPlayerState?.implVersion!==SEH_PLAYER_IMPL_VERSION){
+    document.querySelectorAll('.seh-zero-player-shell,.seh-zero-role-buttons').forEach(el=>el.remove());
+  }
+  const sehZeroPlayer=(previousZeroPlayerState?.implVersion===SEH_PLAYER_IMPL_VERSION)
+    ? previousZeroPlayerState
+    : (window.__SEH_ZERO_PLAYER_STATE__={
+        implVersion:SEH_PLAYER_IMPL_VERSION,
+        shell:null,
+        grid:null,
+        pager:null,
+        summary:null,
+        main:null,
+        all:[],
+        items:[],
+        page:1,
+        showAll:false,
+        roleFilter:'all',
+        divisionFilter:'all',
+        searchQuery:'',
+        upperSort:'games',
+        ranking:new Map(),
+        directoryPromise:null,
+        directoryBackgroundPromise:null,
+        directoryRawOffset:0,
+        directoryFullyLoaded:false,
+        rankingPromise:null,
+        ready:false,
+        building:false,
+        renderToken:0,
+        waitTimer:null,
+        controlsRoot:null
+      });
+  if(!(sehZeroPlayer.ranking instanceof Map))sehZeroPlayer.ranking=new Map();
+  if(!Array.isArray(sehZeroPlayer.all))sehZeroPlayer.all=[];
+  if(!Array.isArray(sehZeroPlayer.items))sehZeroPlayer.items=[];
+
+  function zeroNumber(value){
+    const n=Number(value);
+    return Number.isFinite(n)?n:0;
+  }
+
+  function zeroArray(value){
+    if(Array.isArray(value))return value.map(x=>String(x??'').trim()).filter(Boolean);
+    const raw=String(value??'').trim();
+    return raw?raw.split(/[,;|]/).map(x=>x.trim()).filter(Boolean):[];
+  }
+
+  function zeroUnique(values){
+    const out=[];const seen=new Set();
+    for(const value of values){
+      const text=String(value||'').replace(/\s+/g,' ').trim();
+      if(!text)continue;
+      const key=text.toLocaleLowerCase('sv-SE');
+      if(seen.has(key))continue;
+      seen.add(key);out.push(text);
+    }
+    return out;
+  }
+
+  function zeroRankingKeys(value){
+    const raw=String(value||'').normalize('NFKC').replace(/\s+/g,' ').trim().toLocaleLowerCase('sv-SE');
+    if(!raw)return [];
+    const out=new Set([raw]);
+    const compact=raw.replace(/[^a-z0-9åäö]/gi,'');
+    if(compact)out.add(compact);
+    const core=raw.replace(/^[|il]+[-_. ]*/i,'').replace(/[-_. ]*[|il]+$/i,'').trim();
+    if(core){
+      out.add(core);
+      const cc=core.replace(/[^a-z0-9åäö]/gi,'');
+      if(cc)out.add(cc);
+    }
+    return [...out];
+  }
+
+  function zeroRankingForName(name,playerKey){
+    if(zeroUseSavedDirectory()){
+      if(playerKey)return sehZeroPlayer.ranking.get('key:'+String(playerKey).toLowerCase())||null;
+      return null;
+    }
+    for(const key of zeroRankingKeys(name)){
+      const rank=sehZeroPlayer.ranking.get(key);
+      if(rank)return rank;
+    }
+    return null;
+  }
+
+  function loadZeroPlayerRanking(){
+    if(zeroUseSavedDirectory()){
+      if(sehZeroPlayer.rankingSavedReady)return Promise.resolve(sehZeroPlayer.ranking);
+      if(sehZeroPlayer.rankingPromise)return sehZeroPlayer.rankingPromise;
+      sehZeroPlayer.rankingPromise=loadRankingData().then(lookup=>{
+        const map=new Map();
+        for(const row of lookup.rows||[]){
+          if(row.player_key)map.set('key:'+String(row.player_key).toLowerCase(),row);
+        }
+        sehZeroPlayer.ranking=map;
+        sehZeroPlayer.rankingSavedReady=map.size>0;
+        return map;
+      }).finally(()=>{sehZeroPlayer.rankingPromise=null;});
+      return sehZeroPlayer.rankingPromise;
+    }
+    if(sehZeroPlayer.ranking instanceof Map&&sehZeroPlayer.ranking.size>1000)return Promise.resolve(sehZeroPlayer.ranking);
+    if(window.__SEH_PLAYER_RANKING_MAP__ instanceof Map&&window.__SEH_PLAYER_RANKING_MAP__.size>1000){
+      sehZeroPlayer.ranking=window.__SEH_PLAYER_RANKING_MAP__;
+      return Promise.resolve(sehZeroPlayer.ranking);
+    }
+    if(sehZeroPlayer.rankingPromise)return sehZeroPlayer.rankingPromise;
+    if(window.__SEH_PLAYER_RANKING_PROMISE__){
+      sehZeroPlayer.rankingPromise=window.__SEH_PLAYER_RANKING_PROMISE__.then(map=>{
+        if(map instanceof Map)sehZeroPlayer.ranking=map;
+        return sehZeroPlayer.ranking;
+      });
+      return sehZeroPlayer.rankingPromise;
+    }
+
+    const request=(async()=>{
+      let lastError=null;
+      for(let attempt=1;attempt<=3;attempt++){
+        try{
+          const endpoint=attempt===1
+            ? SEH_PLAYER_RANKING_ENDPOINT
+            : `${SEH_PLAYER_RANKING_ENDPOINT}&retry=${Date.now()}-${attempt}`;
+          const response=await fetch(endpoint,attempt===1?{}:{cache:'no-store'});
+          if(!response.ok)throw new Error(`Ranking HTTP ${response.status}`);
+          const rows=await response.json();
+          if(!Array.isArray(rows)||rows.length<1300)throw new Error(`Ofullständig rankinglista: ${Array.isArray(rows)?rows.length:'ogiltigt svar'}`);
+          window.__SEH_PLAYER_RANKING_ROWS__=rows;
+          const map=new Map();
+          for(const row of rows){
+            const overall_rank=Number(row.overall_rank);
+            const ranking_points=Number(row.ranking_points);
+            if(!Number.isFinite(overall_rank)||overall_rank<=0||!Number.isFinite(ranking_points))continue;
+            const rank={...row,overall_rank,ranking_points};
+            zeroRankingKeys(row.display_gamertag).forEach(key=>{if(key&&!map.has(key))map.set(key,rank);});
+          }
+          if(map.size<1000)throw new Error(`För få rankingnycklar: ${map.size}`);
+          window.__SEH_PLAYER_RANKING_MAP__=map;
+          return map;
+        }catch(error){
+          lastError=error;
+          if(attempt<3)await new Promise(resolve=>setTimeout(resolve,400*attempt));
+        }
+      }
+      throw lastError||new Error('Rankingen kunde inte laddas');
+    })();
+
+    window.__SEH_PLAYER_RANKING_PROMISE__=request.catch(error=>{
+      console.warn('[Svensk eHockey] Ranking kunde inte laddas',error);
+      return new Map();
+    });
+    sehZeroPlayer.rankingPromise=window.__SEH_PLAYER_RANKING_PROMISE__.then(map=>{
+      if(map instanceof Map)sehZeroPlayer.ranking=map;
+      return sehZeroPlayer.ranking;
+    });
+    return sehZeroPlayer.rankingPromise;
+  }
+
+  const ZERO_PLAYER_PNG_BASE = 'https://sweehockey-svg.github.io/players/';
+  const ZERO_PLAYER_PNG_FALLBACK = 'https://sweehockey-svg.github.io/players/1DEFAULTBILDID.png';
+  const ZERO_PLAYER_WEBP_BASE = 'https://sweehockey-svg.github.io/web-images/players/';
+  const sehRemovedPortraitIds=new Set();
+  let sehApprovedPortraits=new Map(),sehApprovedPortraitPromise=null,sehApprovedPortraitChecked=0;
+  const sehPortraitIdentity=value=>String(value||'').trim().toLocaleLowerCase('sv-SE');
+  function sehApprovedPortraitFor(row){
+    const id=String(row?.sports_gamer_player_id||row?.sportsGamerId||'')||String(row?.sports_gamer_player_url||'').match(/\/players\/(\d+)/i)?.[1]||'';
+    return sehApprovedPortraits.get('key:'+sehPortraitIdentity(row?.player_key||row?.key))
+      ||sehApprovedPortraits.get('id:'+id)
+      ||sehApprovedPortraits.get('name:'+sehPortraitIdentity(row?.display_gamertag||row?.name))||'';
+  }
+  function sehApplyApprovedPortraitRows(rows){
+    const map=new Map();
+    for(const row of rows){
+      const url=String(row.image_url||'').trim();if(!/^https:\/\//i.test(url))continue;
+      const key=sehPortraitIdentity(row.player_key),name=sehPortraitIdentity(row.display_gamertag),id=String(row.sports_gamer_player_id||'');
+      if(key)map.set('key:'+key,url);if(name)map.set('name:'+name,url);if(id)map.set('id:'+id,url);
+    }
+    sehApprovedPortraits=map;
+  }
+  function sehRefreshApprovedPortraits(){
+    if(route().kind==='players'&&new URLSearchParams(location.search).get('historySource')!=='supabase')return Promise.resolve();
+    if(sehApprovedPortraitPromise)return sehApprovedPortraitPromise;
+    if(Date.now()-sehApprovedPortraitChecked<30000)return Promise.resolve();
+    sehApprovedPortraitChecked=Date.now();
+    sehApprovedPortraitPromise=(async()=>{
+      const rows=[];
+      for(let offset=0;;offset+=1000){
+        const batch=await sehTeamDirectRest('v_ehockey_player_self_profiles_public',{
+          select:'player_key,display_gamertag,sports_gamer_player_id,image_url',image_url:'not.is.null',order:'player_key.asc',limit:'1000',offset:String(offset)});
+        rows.push(...batch);if(batch.length<1000)break;
+      }
+      sehApplyApprovedPortraitRows(rows);
+      for(const row of sehZeroPlayer.all||[]){
+        if(row.sehOriginalPhoto===undefined)row.sehOriginalPhoto=row.photo;
+        row.photo=sehApprovedPortraitFor(row)||row.sehOriginalPhoto;
+      }
+      if(route().kind==='players'&&sehZeroPlayer.shell?.isConnected)zeroApplyLocalPlayerControls();
+      if(route().kind==='player'){
+        const data=sehReadFastProfileNav(),photo=sehApprovedPortraitFor(data);
+        const player=(sehZeroPlayer.all||[]).find(row=>row.key===data?.key||sehPortraitIdentity(row.name)===sehPortraitIdentity(data?.name));
+        document.querySelectorAll('.seh-player-native-portrait > img:not(.seh-player-native-bglogo),.seh-player-hero-photo').forEach(img=>{
+          if(photo){
+            img.dataset.sehApprovedPortraitFallback=player?.sehOriginalPhoto||data?.sehOriginalPhoto||(data?.photo!==photo&&data?.photo)||ZERO_PLAYER_PNG_FALLBACK;
+            if(img.getAttribute('src')!==photo){img.src=photo;delete img.dataset.sehPngFallback;}
+          }else if(img.dataset.sehApprovedPortraitFallback){
+            img.src=img.dataset.sehApprovedPortraitFallback;delete img.dataset.sehApprovedPortraitFallback;
+          }
+        });
+      }
+    })().catch(error=>console.warn('[Svensk eHockey] Godkända spelarbilder kunde inte hämtas',error))
+      .finally(()=>{sehApprovedPortraitPromise=null;});
+    return sehApprovedPortraitPromise;
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden){sehApprovedPortraitChecked=0;sehRefreshApprovedPortraits();}
+  });
+  setInterval(()=>{
+    if(!document.hidden&&['players','player'].includes(route().kind))sehRefreshApprovedPortraits();
+  },30000);
+
+  function sehWebAppPlayerImage(value='', fallbackCandidate=''){
+    const candidates=[value,fallbackCandidate];
+    const manifest=Array.isArray(window.SEH_PLAYER_IMAGE_FILES)?window.SEH_PLAYER_IMAGE_FILES:[];
+
+    for(const candidate of candidates){
+      const raw=String(candidate||'').trim();
+      if(!raw)continue;
+
+      if(/\/web-images\/players\/[^/?#]+\.webp(?:[?#]|$)/i.test(raw)){
+        try{return new URL(raw,ROOT).href;}catch(_){return raw;}
+      }
+
+      const numeric=raw.match(/^\d+$/)?.[0]||'';
+      const pathMatch=raw.match(/(?:^|\/)players\/([^/?#]+\.png)(?:[?#].*)?$/i);
+      const plainFile=raw.match(/^([^/?#]+\.png)$/i)?.[1]||'';
+      const fileName=numeric?numeric+'.png':(pathMatch?.[1]||plainFile);
+
+      if(fileName){
+        if(manifest.includes(fileName)){
+          return ZERO_PLAYER_WEBP_BASE+encodeURIComponent(fileName)+'.webp';
+        }
+        if(numeric)return ZERO_PLAYER_PNG_BASE+encodeURIComponent(fileName);
+        try{return new URL(raw,ROOT).href;}catch(_){return raw;}
+      }
+
+      if(/^https?:\/\//i.test(raw))return raw;
+    }
+
+    if(manifest.includes('1DEFAULTBILDID.png')){
+      return ZERO_PLAYER_WEBP_BASE+'1DEFAULTBILDID.png.webp';
+    }
+    return ZERO_PLAYER_PNG_FALLBACK;
+  }
+
+  window.SEH_WEBAPP_PLAYER_IMAGE_URL=sehWebAppPlayerImage;
+
+  const SEH_WEBAPP_TEAMLOGO_BASE='https://sweehockey-svg.github.io/teamlogos/';
+  const SEH_WEBAPP_TEAMLOGO_WEBP_BASE='https://sweehockey-svg.github.io/web-images/teamlogos/';
+
+  function sehWebAppTeamLogoFile(value,teamName=''){
+    const raw=String(value||'').trim();
+    let file='';
+
+    if(raw){
+      const match=raw.match(/(?:^|\/)teamlogos\/([^/?#]+\.(?:png|jpe?g|webp))(?:[?#].*)?$/i);
+      if(match)file=match[1];
+      else if(/^[^/?#]+\.(?:png|jpe?g|webp)$/i.test(raw))file=raw;
+    }
+
+    if(!file && teamName)file=String(teamName).trim()+'.png';
+    if(!file)return '';
+
+    try{file=decodeURIComponent(file);}catch(_){}
+    const manifest=(window.SEH_TEAM_LOGO_FILES&&typeof window.SEH_TEAM_LOGO_FILES==='object')
+      ? window.SEH_TEAM_LOGO_FILES
+      : {};
+    const key=file.normalize('NFC').toLocaleLowerCase('sv-SE');
+    return String(manifest[key]||file).trim();
+  }
+
+  function sehWebAppTeamLogoOriginal(value='',teamName=''){
+    const raw=String(value||'').trim();
+    const file=sehWebAppTeamLogoFile(raw,teamName);
+    if(file)return SEH_WEBAPP_TEAMLOGO_BASE+encodeURIComponent(file);
+    if(/^https?:\/\//i.test(raw))return raw;
+    if(raw){
+      try{return new URL(raw,ROOT).href;}catch(_){return raw;}
+    }
+    return '';
+  }
+
+  function sehWebAppTeamLogo(value='',teamName=''){
+    const raw=String(value||'').trim();
+    const file=sehWebAppTeamLogoFile(raw,teamName);
+
+    if(file){
+      const manifest=(window.SEH_TEAM_LOGO_FILES&&typeof window.SEH_TEAM_LOGO_FILES==='object')
+        ? window.SEH_TEAM_LOGO_FILES
+        : {};
+      const key=file.normalize('NFC').toLocaleLowerCase('sv-SE');
+      if(Object.prototype.hasOwnProperty.call(manifest,key) || /\/teamlogos\//i.test(raw) || !raw){
+        return SEH_WEBAPP_TEAMLOGO_WEBP_BASE+encodeURIComponent(file)+'.webp';
+      }
+    }
+
+    if(/^https?:\/\//i.test(raw))return raw;
+    return sehWebAppTeamLogoOriginal(raw,teamName);
+  }
+
+  function sehWebAppTeamLogoFallbackFromOptimized(value){
+    const raw=String(value||'').trim();
+    const match=raw.match(/\/web-images\/teamlogos\/([^/?#]+)\.webp(?:[?#]|$)/i);
+    if(!match)return '';
+    let file=match[1];
+    try{file=decodeURIComponent(file);}catch(_){}
+    return file?SEH_WEBAPP_TEAMLOGO_BASE+encodeURIComponent(file):'';
+  }
+
+  document.addEventListener('error',event=>{
+    const image=event.target;
+    if(!(image instanceof HTMLImageElement))return;
+    if(image.dataset.sehTeamLogoFallbackUsed==='1')return;
+    const fallback=sehWebAppTeamLogoFallbackFromOptimized(image.getAttribute('src')||image.src);
+    if(!fallback)return;
+    image.dataset.sehTeamLogoFallbackUsed='1';
+    image.src=fallback;
+    event.stopImmediatePropagation();
+  },true);
+
+  window.SEH_WEBAPP_TEAM_LOGO_URL=sehWebAppTeamLogo;
+
+  function zeroPngUrl(src){
+    const raw=String(src||'').trim();
+    if(!raw)return ZERO_PLAYER_PNG_FALLBACK;
+    if(sehRemovedPortraitIds.has(raw.match(/\/players\/(\d+)\.png(?:[?#]|$)/i)?.[1]))return ZERO_PLAYER_PNG_FALLBACK;
+    try{
+      const url=new URL(raw,ROOT);
+      url.pathname=url.pathname.replace(/\.(?:jpe?g|webp|gif|avif)$/i,'.png');
+      return url.href;
+    }catch(error){
+      return ZERO_PLAYER_PNG_FALLBACK;
+    }
+  }
+
+  function zeroPlayerPhotoFromRow(row){
+    const url=String(row.sports_gamer_player_url||'');
+    const match=url.match(/\/players\/(\d+)(?:\/|$|[?#])/i);
+    return sehApprovedPortraitFor(row)||sehWebAppPlayerImage(row.player_image||'',match?.[1]||'');
+  }
+
+  function applyZeroPlayerPngFallback(img){
+    if(!img)return;
+    img.onerror=()=>{
+      if(img.dataset.sehPngFallback!=='1' && img.src!==ZERO_PLAYER_PNG_FALLBACK){
+        img.dataset.sehPngFallback='1';
+        img.src=ZERO_PLAYER_PNG_FALLBACK;
+        return;
+      }
+      img.onerror=null;
+      img.removeAttribute('src');
+      img.classList.add('seh-zero-player-photo-missing');
+    };
+  }
+
+  function zeroProfilePngFromHero(img){
+    const raw=String(img?.currentSrc||img?.src||'').trim();
+    return sehWebAppPlayerImage(raw);
+  }
+
+  function zeroPlayerHistory(row){
+    const omit=new Set(['MAIN','DIVISION A','SPORTSGAMER','6V6']);
+    const leagueOrder=['ECL','SEC','SCL','SM','eSHL','FCL','GCL','LGEL','ITHL','RCL','SG'];
+    const aliases=new Map([
+      ['ESHL','eSHL'],['ITHL','ITHL'],['LGEL','LGEL'],['RCL','RCL'],['GCL','GCL'],
+      ['ECL','ECL'],['SEC','SEC'],['SCL','SCL'],['SM','SM'],['FCL','FCL'],['SG','SG']
+    ]);
+    const candidates=zeroUnique([...zeroArray(row.competitions),...zeroArray(row.divisions)]);
+    const found=new Set();
+    candidates.forEach(value=>{
+      const raw=String(value||'').trim();
+      const upper=raw.toUpperCase();
+      if(!raw||omit.has(upper))return;
+      for(const [key,label] of aliases){
+        if(upper===key || upper.startsWith(key+' ') || upper.includes(' '+key+' ')){
+          found.add(label);break;
+        }
+      }
+    });
+    return leagueOrder.filter(label=>found.has(label)).join(' · ');
+  }
+
+  function zeroPrettyLatestSeason(value){
+    return String(value||'')
+      .replace(/\s+-\s+(Elite|Pro|Lite|Core|Neo)\b/gi,' · $1')
+      .replace(/\s+/g,' ')
+      .trim();
+  }
+
+  function sehWebAppCanonicalTeamName(value,teamId=0){
+    const fallback=String(value||'').replace(/\s+/g,' ').trim();
+    try{return window.SEH_WEBAPP_TEAM_ALIASES?.canonicalName(fallback,teamId)||fallback;}catch(_){return fallback;}
+  }
+
+  function sehWebAppTeamAliasSearchText(value,teamId=0){
+    try{return window.SEH_WEBAPP_TEAM_ALIASES?.searchText(value,teamId)||String(value||'').toLocaleLowerCase('sv-SE');}
+    catch(_){return String(value||'').toLocaleLowerCase('sv-SE');}
+  }
+
+  window.SEH_WEBAPP_CANONICAL_TEAM_NAME=sehWebAppCanonicalTeamName;
+
+  function zeroTeamLogoUrl(teamName){
+    const name=sehWebAppCanonicalTeamName(teamName);
+    return name?sehWebAppTeamLogo('',name):'';
+  }
+
+  function zeroTeamInitials(teamName){
+    return String(teamName||'')
+      .split(/\s+/).filter(Boolean).map(part=>part.charAt(0)).join('').slice(0,3).toUpperCase()||'—';
+  }
+
+  function zeroPlayerHrefFromRow(row,name){
+    if(row.snapshot_route)return '#/spelare/'+encodeURIComponent(row.snapshot_route);
+    try{
+      if(typeof window.SEH_playerProfileUrl==='function')return window.SEH_playerProfileUrl(row.player_key,name);
+    }catch(error){}
+    const key=String(row.player_key||'').trim();
+    const slug=String(name||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('sv-SE').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+    return key?`${ROOT}#/spelare/${encodeURIComponent(slug||key)}?pk=${encodeURIComponent(key)}`:'';
+  }
+
+  function normalizeZeroDirectoryRow(row){
+    const name=String(row.display_gamertag||'').replace(/\s+/g,' ').trim();
+    if(!name)return null;
+    const skaterGames=zeroNumber(row.total_skater_games);
+    const goalieGames=zeroNumber(row.total_goalie_games);
+    const role=String(row.player_type||'').trim().toLocaleLowerCase('sv-SE')==='goalie'||goalieGames>skaterGames?'goalie':'skater';
+    const latestSeason=zeroPrettyLatestSeason(String(row.latest_season||''));
+    // Aktuell status är gemensam med webben:
+    // pågående lag -> aktiv Free Agent -> inget aktuellt lag.
+    const latestHistoricalTeam=String(row.team_name_in_tournament||row.latest_team||row.team_current_name||'').replace(/\s+/g,' ').trim();
+    const currentStatus=String(row.current_status||'').trim() || (String(row.current_team_name||'').trim()?'team':'no_team');
+    const currentTeam=currentStatus==='team'
+      ? String(row.current_team_name||'Aktuellt lag').replace(/\s+/g,' ').trim()
+      : currentStatus==='free_agent'
+        ? 'Free Agent'
+        : currentStatus==='unknown'
+          ? (latestHistoricalTeam?'Senast: '+latestHistoricalTeam:'Lagstatus okänd')
+          : 'Inget aktuellt lag';
+    const latestTeam=currentTeam;
+    const latest=[latestSeason,currentTeam].filter(Boolean).join(' · ');
+    const clubs=zeroNumber(row.club_count);
+    const games=zeroNumber(row.career_games);
+    const totalPoints=zeroNumber(row.total_points);
+    const competitions=zeroArray(row.competitions);
+    const divisions=zeroArray(row.divisions);
+    const filterDivisions=zeroArray(row.filter_divisions);
+    const clubNames=zeroArray(row.club_names);
+    const searchText=[name,latestSeason,latestTeam,...clubNames,...competitions,...divisions,...filterDivisions]
+      .join(' ').toLocaleLowerCase('sv-SE');
+    return {
+      key:String(row.player_key||''),
+      name,
+      role,
+      position:role==='goalie'?'MÅLVAKT':'UTESPELARE',
+      photo:zeroPlayerPhotoFromRow(row),
+      sehOriginalPhoto:sehWebAppPlayerImage(row.player_image||'',String(row.sports_gamer_player_url||'').match(/\/players\/(\d+)/i)?.[1]||''),
+      clubs,
+      games,
+      totalPoints,
+      latest,
+      latestSeason,
+      latestTeam,
+      currentTeam,
+      currentTeamId:Number(row.current_team_id)||0,
+      currentTeamLogo:String(row.current_team_logo||'').trim(),
+      currentStatus,
+      primaryPosition:String(row.primary_position||'').trim(),
+      country:String(row.player_country||'').trim().toUpperCase(),
+      lastAppearanceDate:String(row.last_appearance_date||'').trim(),
+      latestHistoricalTeam,
+      history:zeroPlayerHistory(row),
+      href:zeroPlayerHrefFromRow(row,name),
+      competitions,
+      divisions,
+      filterDivisions,
+      clubNames,
+      searchText
+    };
+  }
+
+  function zeroPlayerDirectorySelect(){
+    return 'player_key,display_gamertag,player_image,sports_gamer_player_url,primary_position,latest_season,latest_team,competitions,divisions,filter_divisions,club_names,club_count,total_skater_games,total_goalie_games,career_games,total_points,player_type,player_country,last_appearance_date,tournament_count,total_goals,total_assists,total_goalie_saves,total_goalie_shots_against,total_goalie_save_percentage';
+  }
+
+  function zeroNormalizeDirectoryBatch(raw,existing=[]){
+    const rows=[];
+    const seen=new Set(existing.map(player=>player.key||player.name.toLocaleLowerCase('sv-SE')));
+    for(const row of Array.isArray(raw)?raw:[]){
+      const player=normalizeZeroDirectoryRow(row);
+      if(!player)continue;
+      const identity=player.key||player.name.toLocaleLowerCase('sv-SE');
+      if(seen.has(identity))continue;
+      seen.add(identity);
+      rows.push(player);
+    }
+    return rows;
+  }
+
+  async function zeroFetchDirectoryBatch(offset=0,limit=SEH_PLAYER_BATCH_SIZE){
+    const rows=await sehTeamDirectRest('app_player_directory_cache',{
+      select:zeroPlayerDirectorySelect(),
+      player_country:'eq.SE',
+      order:'career_games.desc.nullslast,display_gamertag.asc',
+      limit:String(limit),
+      offset:String(offset)
+    });
+    if(window.SEH_currentPlayerStatus?.decorateRows){
+      return window.SEH_currentPlayerStatus.decorateRows(rows);
+    }
+    return rows;
+  }
+
+  function zeroLoadRemainingPlayerDirectory(){
+    if(zeroUseSavedDirectory())return loadZeroPlayerDirectory();
+    if(sehZeroPlayer.directoryFullyLoaded)return Promise.resolve(sehZeroPlayer.all);
+    if(sehZeroPlayer.directoryBackgroundPromise)return sehZeroPlayer.directoryBackgroundPromise;
+
+    sehZeroPlayer.directoryBackgroundPromise=(async()=>{
+      let offset=Math.max(0,Number(sehZeroPlayer.directoryRawOffset)||0);
+      while(!sehZeroPlayer.directoryFullyLoaded){
+        const raw=await zeroFetchDirectoryBatch(offset,SEH_PLAYER_BATCH_SIZE);
+        const count=Array.isArray(raw)?raw.length:0;
+        if(count){
+          const normalized=zeroNormalizeDirectoryBatch(raw,sehZeroPlayer.all);
+          if(normalized.length)sehZeroPlayer.all.push(...normalized);
+          offset+=count;
+          sehZeroPlayer.directoryRawOffset=offset;
+          window.__SEH_PLAYER_DIRECTORY_ROWS__=sehZeroPlayer.all;
+        }
+        if(count<SEH_PLAYER_BATCH_SIZE){
+          sehZeroPlayer.directoryFullyLoaded=true;
+          window.__SEH_PLAYER_DIRECTORY_COMPLETE__=true;
+          break;
+        }
+        // Ge Android WebView en render-frame mellan batcherna.
+        await new Promise(resolve=>setTimeout(resolve,25));
+      }
+      console.info(`[Svensk eHockey] Mobil spelarkatalog färdig: ${sehZeroPlayer.all.length} spelare`);
+      if(route().kind==='players'&&sehZeroPlayer.shell?.isConnected)zeroApplyLocalPlayerControls();
+      return sehZeroPlayer.all;
+    })().catch(error=>{
+      console.warn('[Svensk eHockey] Bakgrundsladdning av spelarregistret avbröts',error);
+      return sehZeroPlayer.all;
+    }).finally(()=>{sehZeroPlayer.directoryBackgroundPromise=null;});
+    return sehZeroPlayer.directoryBackgroundPromise;
+  }
+
+  function zeroUseSavedDirectory(){return new URLSearchParams(location.search).get('historySource')!=='supabase';}
+  function loadZeroPlayerDirectory(){
+    if(zeroUseSavedDirectory()){
+      if(sehZeroPlayer.directoryFullyLoaded&&sehZeroPlayer.all.length)return Promise.resolve(sehZeroPlayer.all);
+      if(sehZeroPlayer.directoryPromise)return sehZeroPlayer.directoryPromise;
+      const load=()=>window.SEH_readSavedPublicJson('/data/player-profiles-v1/directory-se-v1.json').then(data=>{if(data.version!==1||!Array.isArray(data.rows)||!data.rows.length)throw Error('Ogiltigt sparat register');return data.rows;});
+      sehZeroPlayer.directoryPromise=load().then(raw=>window.SEH_currentPlayerStatus?.decorateSavedRows ? window.SEH_currentPlayerStatus.decorateSavedRows(raw) : raw).then(raw=>{
+        const rows=zeroNormalizeDirectoryBatch(raw);
+        if(!rows.length)throw Error('Tomt sparat spelarregister');
+        sehZeroPlayer.all=rows;
+        sehZeroPlayer.directoryRawOffset=raw.length;
+        sehZeroPlayer.directoryFullyLoaded=true;
+        window.__SEH_PLAYER_DIRECTORY_ROWS__=rows;
+        window.__SEH_PLAYER_DIRECTORY_COMPLETE__=true;
+        return rows;
+      }).finally(()=>{sehZeroPlayer.directoryPromise=null;});
+      return sehZeroPlayer.directoryPromise;
+    }
+    sehRefreshApprovedPortraits();
+    if(Array.isArray(sehZeroPlayer.all)&&sehZeroPlayer.all.length>0){
+      if(!sehZeroPlayer.directoryFullyLoaded)zeroLoadRemainingPlayerDirectory();
+      return Promise.resolve(sehZeroPlayer.all);
+    }
+    if(Array.isArray(window.__SEH_PLAYER_DIRECTORY_ROWS__)&&window.__SEH_PLAYER_DIRECTORY_ROWS__.length>0){
+      sehZeroPlayer.all=window.__SEH_PLAYER_DIRECTORY_ROWS__;
+      sehZeroPlayer.directoryRawOffset=sehZeroPlayer.all.length;
+      // En tidigare komplett katalog markeras av separat flagga, annars fortsätter vi i bakgrunden.
+      sehZeroPlayer.directoryFullyLoaded=window.__SEH_PLAYER_DIRECTORY_COMPLETE__===true;
+      if(!sehZeroPlayer.directoryFullyLoaded)zeroLoadRemainingPlayerDirectory();
+      return Promise.resolve(sehZeroPlayer.all);
+    }
+    if(sehZeroPlayer.directoryPromise)return sehZeroPlayer.directoryPromise;
+
+    sehZeroPlayer.directoryPromise=(async()=>{
+      let lastError=null;
+      for(let attempt=1;attempt<=3;attempt++){
+        try{
+          if(attempt>1)await new Promise(resolve=>setTimeout(resolve,300*attempt));
+          const raw=await zeroFetchDirectoryBatch(0,SEH_PLAYER_BATCH_SIZE);
+          if(!Array.isArray(raw)||raw.length===0)throw new Error('Tom spelarkatalog');
+          const rows=zeroNormalizeDirectoryBatch(raw);
+          if(!rows.length)throw new Error('Inga normaliserade spelare');
+          sehZeroPlayer.all=rows;
+          sehZeroPlayer.directoryRawOffset=raw.length;
+          sehZeroPlayer.directoryFullyLoaded=raw.length<SEH_PLAYER_BATCH_SIZE;
+          window.__SEH_PLAYER_DIRECTORY_ROWS__=rows;
+          window.__SEH_PLAYER_DIRECTORY_COMPLETE__=sehZeroPlayer.directoryFullyLoaded;
+          console.info(`[Svensk eHockey] Första spelarbATCH: ${rows.length} spelare`);
+          // Rendera första sidan nu. Resten får laddas efteråt.
+          if(!sehZeroPlayer.directoryFullyLoaded)setTimeout(()=>zeroLoadRemainingPlayerDirectory(),60);
+          return rows;
+        }catch(error){lastError=error;}
+      }
+      throw lastError||new Error('Spelarkatalogen kunde inte laddas');
+    })().catch(error=>{
+      console.error('[Svensk eHockey] Spelarkatalogen kunde inte laddas',error);
+      throw error;
+    }).finally(()=>{sehZeroPlayer.directoryPromise=null;});
+    return sehZeroPlayer.directoryPromise;
+  }
+
+  function zeroTeamPaletteKey(teamName){
+    return String(teamName||'').trim().toLocaleLowerCase('sv-SE');
+  }
+
+  function zeroRgbToHex(r,g,b){
+    const part=v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0');
+    return `#${part(r)}${part(g)}${part(b)}`;
+  }
+
+  function zeroColorDistance(a,b){
+    return Math.sqrt((a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2);
+  }
+
+  function zeroPaletteFromLogo(img){
+    try{
+      const canvas=document.createElement('canvas');
+      canvas.width=48;canvas.height=48;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      if(!ctx)return null;
+      ctx.clearRect(0,0,48,48);
+      ctx.drawImage(img,0,0,48,48);
+      const pixels=ctx.getImageData(0,0,48,48).data;
+      const buckets=new Map();
+      for(let i=0;i<pixels.length;i+=4){
+        const a=pixels[i+3];
+        if(a<100)continue;
+        let r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+        const max=Math.max(r,g,b),min=Math.min(r,g,b);
+        const light=(max+min)/2;
+        const sat=max-min;
+        // Ignorera nästan svart/vitt/grått – de ger tråkiga lagbakgrunder.
+        if(light<24 || light>235 || sat<24)continue;
+        r=Math.round(r/32)*32;g=Math.round(g/32)*32;b=Math.round(b/32)*32;
+        const key=`${r},${g},${b}`;
+        buckets.set(key,(buckets.get(key)||0)+1);
+      }
+      const colors=[...buckets.entries()]
+        .sort((a,b)=>b[1]-a[1])
+        .map(([key,count])=>({rgb:key.split(',').map(Number),count}));
+      if(!colors.length)return null;
+      const primary=colors[0].rgb;
+      const secondary=(colors.find(item=>zeroColorDistance(item.rgb,primary)>90)||colors[1]||colors[0]).rgb;
+      return {primary:zeroRgbToHex(...primary),secondary:zeroRgbToHex(...secondary)};
+    }catch(error){
+      return null;
+    }
+  }
+
+  const ZERO_TEAM_COLOR_PRESETS={
+    // V622: SSK/Cappel är referenskortet medan nya transparenta porträtt tas fram.
+    'ssk esports':{primary:'#0750a0',secondary:'#f0c51b'}
+  };
+
+  function zeroApplyTeamPalette(card,teamName,logo){
+    if(!card)return;
+    const key=zeroTeamPaletteKey(teamName);
+    const configured=window.SEH_TEAM_COLORS?.[teamName] || window.SEH_TEAM_COLORS?.[key] || ZERO_TEAM_COLOR_PRESETS[key];
+    const cache=window.__SEH_TEAM_PALETTE_CACHE__ instanceof Map
+      ? window.__SEH_TEAM_PALETTE_CACHE__
+      : (window.__SEH_TEAM_PALETTE_CACHE__=new Map());
+
+    const apply=palette=>{
+      if(!palette)return;
+      const primary=palette.primary||palette.primaryColor;
+      const secondary=palette.secondary||palette.secondaryColor||primary;
+      if(primary)card.style.setProperty('--seh-team-primary',primary);
+      if(secondary)card.style.setProperty('--seh-team-secondary',secondary);
+    };
+
+    if(configured){apply(configured);return;}
+    if(cache.has(key)){apply(cache.get(key));return;}
+    if(!logo)return;
+    const read=()=>{
+      const palette=zeroPaletteFromLogo(logo);
+      if(palette){cache.set(key,palette);apply(palette);}
+    };
+    if(logo.complete && logo.naturalWidth)read();
+    else logo.addEventListener('load',read,{once:true});
+  }
+
+  const SEH_FAST_PROFILE_NAV_KEY='seh_fast_profile_nav_v1';
+
+  function sehRememberFastProfileNav(data,teamLogo,rank){
+    try{
+      const latestTeam=sehWebAppCanonicalTeamName(data?.latestTeam||'');
+      sessionStorage.setItem(SEH_FAST_PROFILE_NAV_KEY,JSON.stringify({
+        href:String(data?.href||''),
+        key:String(data?.key||''),
+        name:String(data?.name||''),
+        position:String(data?.position||''),
+        photo:String(data?.photo||''),
+        latestTeam:String(latestTeam||''),
+        latestSeason:String(data?.latestSeason||''),
+        history:String(data?.history||''),
+        games:Number(data?.games)||0,
+        rankNo:Number(rank?.overall_rank)||0,
+        rankPoints:Number(rank?.ranking_points)||0,
+        teamLogo:sehWebAppTeamLogo(teamLogo,latestTeam),
+        savedAt:Date.now()
+      }));
+    }catch(_){}
+  }
+
+  function sehFastProfileRouteKey(){
+    const hashKey=(String(location.hash||'').match(/^#\/spelare\/([^/?#]+)/i)||[])[1]||'';
+    try{return decodeURIComponent(hashKey).trim();}catch(_){return String(hashKey||'').trim();}
+  }
+
+  function sehFastProfileDataFromDirectory(){
+    const routeKey=sehFastProfileRouteKey();
+    if(!routeKey)return null;
+    const routeLower=routeKey.toLocaleLowerCase('sv-SE');
+    const rows=Array.isArray(sehZeroPlayer?.all)&&sehZeroPlayer.all.length
+      ? sehZeroPlayer.all
+      : (Array.isArray(window.__SEH_PLAYER_DIRECTORY_ROWS__)?window.__SEH_PLAYER_DIRECTORY_ROWS__:[]);
+    if(!rows.length)return null;
+    const row=rows.find(item=>{
+      const key=String(item?.key||'').trim().toLocaleLowerCase('sv-SE');
+      if(key && key===routeLower)return true;
+      const href=String(item?.href||'');
+      const hrefKey=(href.match(/#\/spelare\/([^/?#]+)/i)||[])[1]||'';
+      let decodedHref='';try{decodedHref=decodeURIComponent(hrefKey);}catch(_){decodedHref=hrefKey;}
+      return decodedHref.trim().toLocaleLowerCase('sv-SE')===routeLower;
+    });
+    if(!row)return null;
+    const latestTeam=sehWebAppCanonicalTeamName(row.latestTeam);
+    const teamLogo=zeroTeamLogoUrl(latestTeam);
+    const rank=zeroRankingForName(row.name,row.key);
+    return {
+      href:String(row.href||''),key:String(row.key||routeKey),name:String(row.name||''),
+      position:String(row.position||''),photo:sehApprovedPortraitFor(row)||String(row.photo||''),latestTeam:String(latestTeam||''),
+      latestSeason:String(row.latestSeason||''),history:String(row.history||''),games:Number(row.games)||0,
+      rankNo:Number(rank?.overall_rank)||0,rankPoints:Number(rank?.ranking_points)||0,
+      teamLogo:String(teamLogo||''),savedAt:Date.now()
+    };
+  }
+
+  function sehReadFastProfileNav(){
+    const routeKey=sehFastProfileRouteKey();
+
+    // V767: account/FA/ECL27 navigation can change route before the directory
+    // lookup has completed. Keep the selected player in memory as an immediate
+    // native-profile source so the route can never fall through to an empty grid.
+    try{
+      const pending=window.__SEH_PENDING_NATIVE_PLAYER__;
+      if(pending?.name){
+        const age=Date.now()-Number(pending.savedAt||0);
+        const routeLower=String(routeKey||'').trim().toLocaleLowerCase('sv-SE');
+        const hrefKeyRaw=(String(pending.href||'').match(/#\/spelare\/([^/?#]+)/i)||[])[1]||'';
+        let hrefKey='';try{hrefKey=decodeURIComponent(hrefKeyRaw);}catch(_){hrefKey=hrefKeyRaw;}
+        if(age<=120000 && (!routeLower || hrefKey.trim().toLocaleLowerCase('sv-SE')===routeLower))return {...pending,photo:sehApprovedPortraitFor(pending)||pending.photo};
+      }
+    }catch(_){}
+
+    try{
+      const raw=sessionStorage.getItem(SEH_FAST_PROFILE_NAV_KEY);
+      if(raw){
+        const data=JSON.parse(raw);
+        const age=Date.now()-Number(data?.savedAt||0);
+        if(data && age<=120000){
+          const expected=String(data.key||'').trim().toLocaleLowerCase('sv-SE');
+          const hrefKeyRaw=(String(data.href||'').match(/#\/spelare\/([^/?#]+)/i)||[])[1]||'';
+          let hrefKey='';try{hrefKey=decodeURIComponent(hrefKeyRaw);}catch(_){hrefKey=hrefKeyRaw;}
+          const routeLower=routeKey.toLocaleLowerCase('sv-SE');
+          const matches=!routeKey || (expected&&expected===routeLower) || (hrefKey&&hrefKey.trim().toLocaleLowerCase('sv-SE')===routeLower);
+          // Direkt efter ett klick är detta med säkerhet den spelare användaren valde.
+          // Tillåt därför den sparade kortdatan även om webbens route-slug och canonical player_key skiljer sig.
+          if(matches || age<10000)return {...data,photo:sehApprovedPortraitFor(data)||data.photo};
+        }
+      }
+    }catch(_){}
+    return sehFastProfileDataFromDirectory();
+  }
+
+  function showFastPlayerProfilePreview(){
+    if(route().kind!=='player')return false;
+    const data=sehReadFastProfileNav();
+    if(!data?.name)return false;
+    const routeKey=location.pathname+location.hash;
+    const existing=document.querySelector('body > .seh-player-native-root');
+    if(existing?.dataset.routeKey===routeKey)return true;
+    existing?.remove();
+
+    document.body.classList.add('seh-player-profile-active','seh-player-native-v581');
+    const main=document.querySelector('main');
+    if(main){main.classList.add('seh-player-native-source-host');main.setAttribute('aria-hidden','true');}
+
+    const esc=v=>htmlEscape(String(v||''));
+    const root=document.createElement('section');
+    root.className='seh-player-native-root seh-player-native-fast';
+    root.dataset.routeKey=routeKey;
+    root.dataset.provisional='1';
+    const rankNo=Number(data.rankNo)||0;
+    const rankPoints=Number(data.rankPoints)||0;
+    const games=Number(data.games)||0;
+    const leagueLine=String(data.history||'').trim();
+    root.innerHTML=`
+      <div class="seh-player-native-sticky-shell">
+        <section class="seh-player-native-hero">
+          <div class="seh-player-native-portrait">${data.teamLogo?`<img class="seh-player-native-bglogo" src="${esc(data.teamLogo)}" alt="">`:''}${data.photo?`<img src="${esc(data.photo)}" alt="${esc(data.name)}" loading="eager" decoding="async" fetchpriority="high">`:''}</div>
+          <div class="seh-player-native-identity">
+            <div class="seh-player-native-name">${esc(data.name)}</div>
+            <div class="seh-player-native-team">${data.teamLogo?`<img src="${esc(data.teamLogo)}" alt="">`:''}<span>${esc(data.latestTeam||'Klubb saknas')}</span></div>
+            <div class="seh-player-native-sub"><span>${esc((data.position||'Spelare').replace(/^./,m=>m.toUpperCase()))}</span><i>•</i><span>🇸🇪 Sverige</span></div>
+            ${leagueLine?`<div class="seh-player-native-leagues">${esc(leagueLine.replace(/ · /g,', '))}</div>`:''}
+            <div class="seh-player-native-numbers">
+              <div><strong>—</strong><span>säsonger</span></div>
+              <div><strong>—</strong><span>klubbar</span></div>
+              <div><strong>${games?games.toLocaleString('sv-SE'):'—'}</strong><span>matcher</span></div>
+            </div>
+          </div>
+          <div class="seh-player-native-rpbar">
+            <div><strong>${rankNo?`#${esc(rankNo)}`:'—'}</strong><span>Sverige</span></div>
+            <div><strong>${rankPoints?`${esc(formatRankingNumber(rankPoints,0))} RP`:'—'}</strong><span>Total RP</span></div>
+            <div><strong>—</strong><span>Snitt-RP</span></div>
+            <div><strong>—</strong><span>Positionsrank</span></div>
+          </div>
+        </section>
+      </div>
+      <div class="seh-player-native-fast-body">
+        <div class="seh-player-native-fast-card">
+          <div class="seh-player-native-fast-title">Laddar profilinformation</div>
+          <div class="seh-player-native-fast-lines"><i></i><i></i><i></i></div>
+        </div>
+      </div>`;
+    document.body.appendChild(root);
+    document.documentElement.classList.remove('seh-player-route-pending');
+    document.body.classList.remove('seh-loading');
+    return true;
+  }
+
+  function makeZeroPlayerCard(data){
+    const el=document.createElement(data.href?'a':'article');
+    el.className='seh-zero-player-card seh-directory-card-v3';
+    if(data.href)el.href=data.href;
+    const hasCurrentTeam=data.currentStatus==='team'&&data.currentTeam;
+    const isFreeAgent=data.currentStatus==='free_agent';
+    const displayTeam=hasCurrentTeam
+      ? sehWebAppCanonicalTeamName(data.currentTeam,data.currentTeamId)
+      : isFreeAgent
+        ? 'Free Agent'
+        : data.currentStatus==='unknown' ? (data.currentTeam||'Lagstatus okänd') : 'Inget aktuellt lag';
+    const rank=zeroRankingForName(data.name,data.key);
+    const rankNo=Number(rank?.overall_rank);
+    const rankPoints=Number(rank?.ranking_points);
+    const hasRank=Number.isFinite(rankNo)&&rankNo>0&&Number.isFinite(rankPoints);
+    const gamesText=new Intl.NumberFormat('sv-SE').format(Math.max(0,Number(data.games)||0));
+    const clubsText=new Intl.NumberFormat('sv-SE').format(Math.max(0,Number(data.clubs)||0));
+    const teamLogo=hasCurrentTeam
+      ? sehWebAppTeamLogo(data.currentTeamLogo||'',displayTeam)
+      : '';
+    const teamInitials=hasCurrentTeam
+      ? zeroTeamInitials(displayTeam)
+      : isFreeAgent ? 'FA' : '–';
+    el.classList.toggle('is-free-agent',isFreeAgent);
+    el.classList.toggle('is-no-team',!hasCurrentTeam&&!isFreeAgent);
+    if(hasCurrentTeam&&ZERO_TEAM_COLOR_PRESETS[zeroTeamPaletteKey(displayTeam)])el.classList.add('seh-team-preset');
+
+    el.innerHTML=`
+      ${hasRank?`<div class="seh-zero-player-corner-rank" aria-label="Sverigerank ${htmlEscape(rankNo)}"><span>${rankNo===1?'♛':'#'}</span><strong>${htmlEscape(rankNo)}</strong></div>`:''}
+      <div class="seh-zero-player-name"></div>
+      <div class="seh-zero-player-position"></div>
+      <div class="seh-zero-player-photo-frame">${teamLogo?`<img class="seh-zero-player-bglogo" src="${htmlEscape(teamLogo)}" alt="" loading="lazy" decoding="async">`:''}<img class="seh-zero-player-photo" alt="" loading="lazy" decoding="async"></div>
+      <div class="seh-zero-player-lower">
+        ${displayTeam?`
+          <div class="seh-zero-player-teamrow${hasCurrentTeam?' is-team':isFreeAgent?' is-free-agent':' is-no-team'}" ${hasCurrentTeam&&data.currentTeamId?'role="link" tabindex="0"':''}>
+            <span class="seh-zero-player-teamlogo">${teamLogo?`<img src="${htmlEscape(teamLogo)}" alt="" loading="lazy" decoding="async">`:''}<i>${htmlEscape(teamInitials)}</i></span>
+            <span class="seh-zero-player-teamcopy"><strong>${htmlEscape(displayTeam)}</strong>${data.latestSeason?`<small>${htmlEscape(data.latestSeason)}</small>`:''}</span>
+          </div>`:''}
+        <div class="seh-zero-player-statrow">
+          <span class="seh-zero-player-games"><strong>${htmlEscape(gamesText)}</strong><small>matcher</small></span>
+          ${hasRank?`<span class="seh-zero-player-rankline"><small>#${htmlEscape(rankNo)}</small><strong>${htmlEscape(formatRankingNumber(rankPoints,0))} RP</strong></span>`:`<span class="seh-zero-player-clubs"><strong>${htmlEscape(clubsText)}</strong><small>klubbar</small></span>`}
+        </div>
+        ${data.history?`<div class="seh-zero-player-history"></div>`:''}
+      </div>
+    `;
+    el.querySelector('.seh-zero-player-name').textContent=data.name;
+    el.querySelector('.seh-zero-player-position').textContent=data.position;
+    const image=el.querySelector('.seh-zero-player-photo');
+    image.src=data.photo;image.alt=data.name;applyZeroPlayerPngFallback(image);
+
+    const logo=el.querySelector('.seh-zero-player-teamlogo img');
+    const bgLogo=el.querySelector('.seh-zero-player-bglogo');
+    if(logo){
+      logo.addEventListener('load',()=>logo.closest('.seh-zero-player-teamlogo')?.classList.add('has-logo'),{once:true});
+      logo.addEventListener('error',()=>logo.remove(),{once:true});
+    }
+    if(bgLogo)bgLogo.addEventListener('error',()=>bgLogo.remove(),{once:true});
+    if(hasCurrentTeam)zeroApplyTeamPalette(el,displayTeam,bgLogo||logo);
+    if(data.history)el.querySelector('.seh-zero-player-history').textContent=data.history;
+
+    const teamRow=el.querySelector('.seh-zero-player-teamrow.is-team');
+    if(teamRow&&data.currentTeamId){
+      const openTeam=(event)=>{
+        event.preventDefault();
+        event.stopPropagation();
+        nativeNavigate(`${ROOT}#/lag/${encodeURIComponent(data.currentTeamId)}`);
+      };
+      teamRow.addEventListener('click',openTeam);
+      teamRow.addEventListener('keydown',event=>{
+        if(event.key==='Enter'||event.key===' '){event.preventDefault();openTeam(event);}
+      });
+    }
+
+    if(data.href){
+      el.addEventListener('click',()=>sehRememberFastProfileNav(data,teamLogo,rank),{capture:true});
+    }
+    return el;
+  }
+
+  function renderZeroPlayerPage(){
+    if(!sehZeroPlayer.grid||!sehZeroPlayer.pager||!sehZeroPlayer.summary)return;
+    const items=sehZeroPlayer.items;
+    const pagesTotal=Math.max(1,Math.ceil(items.length/SEH_PLAYER_PAGE_SIZE));
+    sehZeroPlayer.page=Math.max(1,Math.min(sehZeroPlayer.page,pagesTotal));
+    const start=(sehZeroPlayer.page-1)*SEH_PLAYER_PAGE_SIZE;
+    const visible=sehZeroPlayer.showAll?items:items.slice(start,start+SEH_PLAYER_PAGE_SIZE);
+    const token=++sehZeroPlayer.renderToken;
+
+    const loadingSuffix=zeroUseSavedDirectory()?' · sparad statistik':sehZeroPlayer.directoryFullyLoaded?'':' · laddar fler…';
+    sehZeroPlayer.summary.textContent=(sehZeroPlayer.showAll
+      ?`Visar alla ${items.length} svenska spelare`
+      :`Visar ${items.length?start+1:0}–${Math.min(start+SEH_PLAYER_PAGE_SIZE,items.length)} av ${items.length} svenska spelare`)+loadingSuffix;
+
+    sehZeroPlayer.grid.replaceChildren();
+    if(!visible.length){
+      sehZeroPlayer.grid.innerHTML='<div class="seh-zero-player-loading">Inga spelare hittades.</div>';
+    }else if(!sehZeroPlayer.showAll){
+      const fragment=document.createDocumentFragment();
+      visible.forEach(player=>fragment.appendChild(makeZeroPlayerCard(player)));
+      sehZeroPlayer.grid.appendChild(fragment);
+    }else{
+      let offset=0;const batch=32;
+      const next=()=>{
+        if(token!==sehZeroPlayer.renderToken||!sehZeroPlayer.showAll)return;
+        const fragment=document.createDocumentFragment();
+        visible.slice(offset,offset+batch).forEach(player=>fragment.appendChild(makeZeroPlayerCard(player)));
+        sehZeroPlayer.grid.appendChild(fragment);
+        offset+=batch;
+        if(offset<visible.length)setTimeout(next,16);
+      };
+      next();
+    }
+
+    const pages=document.createElement('div');pages.className='seh-zero-player-pages';
+    const addPage=(label,target,active=false,disabled=false)=>{
+      const button=document.createElement('button');
+      button.type='button';button.textContent=label;button.disabled=disabled;button.classList.toggle('is-active',active);
+      button.onclick=()=>{
+        sehZeroPlayer.showAll=false;sehZeroPlayer.page=target;renderZeroPlayerPage();
+        sehZeroPlayer.shell?.scrollIntoView({behavior:'smooth',block:'start'});
+      };
+      pages.appendChild(button);
+    };
+    addPage('<',Math.max(1,sehZeroPlayer.page-1),false,sehZeroPlayer.page<=1||sehZeroPlayer.showAll);
+    const count=Math.min(5,pagesTotal);
+    let from=Math.max(1,sehZeroPlayer.page-2);
+    from=Math.min(from,Math.max(1,pagesTotal-count+1));
+    for(let page=from;page<from+count;page++)addPage(String(page),page,!sehZeroPlayer.showAll&&page===sehZeroPlayer.page,false);
+    addPage('>',Math.min(pagesTotal,sehZeroPlayer.page+1),false,sehZeroPlayer.page>=pagesTotal||sehZeroPlayer.showAll);
+
+    const showAll=document.createElement('button');
+    showAll.type='button';showAll.className='seh-zero-player-showall';showAll.textContent=sehZeroPlayer.showAll?'Visa 20 per sida':'Visa alla';
+    showAll.onclick=()=>{
+      sehZeroPlayer.showAll=!sehZeroPlayer.showAll;sehZeroPlayer.page=1;renderZeroPlayerPage();
+      sehZeroPlayer.shell?.scrollIntoView({behavior:'smooth',block:'start'});
+    };
+    sehZeroPlayer.pager.replaceChildren(pages,showAll);
+  }
+
+  function zeroApplyLocalPlayerControls(){
+    const query=String(sehZeroPlayer.searchQuery||'').trim().toLocaleLowerCase('sv-SE');
+    const division=sehZeroPlayer.divisionFilter;
+    let list=sehZeroPlayer.all.filter(player=>{
+      if(query){
+        const aliasText=[
+          sehWebAppTeamAliasSearchText(player.latestTeam),
+          ...(Array.isArray(player.clubNames)?player.clubNames.map(name=>sehWebAppTeamAliasSearchText(name)):[])
+        ].join(' ');
+        if(!player.searchText.includes(query)&&!aliasText.includes(query))return false;
+      }
+      if(sehZeroPlayer.roleFilter!=='all'&&player.role!==sehZeroPlayer.roleFilter)return false;
+      if(division!=='all'&&!player.filterDivisions.includes(division))return false;
+      return true;
+    });
+
+    const finish=()=>{
+      const mode=sehZeroPlayer.upperSort;
+      if(mode==='points')list.sort((a,b)=>b.totalPoints-a.totalPoints||b.games-a.games||a.name.localeCompare(b.name,'sv'));
+      else if(mode==='clubs')list.sort((a,b)=>b.clubs-a.clubs||b.games-a.games||a.name.localeCompare(b.name,'sv'));
+      else if(mode==='name')list.sort((a,b)=>a.name.localeCompare(b.name,'sv',{sensitivity:'base'}));
+      else if(mode==='ranking'){
+        list=list.map((item,index)=>({item,index,rank:zeroRankingForName(item.name,item.key)})).sort((a,b)=>{
+          const ar=Number(a.rank?.overall_rank),br=Number(b.rank?.overall_rank);
+          const aa=Number.isFinite(ar)&&ar>0,bb=Number.isFinite(br)&&br>0;
+          if(aa&&bb&&ar!==br)return ar-br;
+          if(aa!==bb)return aa?-1:1;
+          return a.index-b.index;
+        }).map(entry=>entry.item);
+      }else if(mode==='average-ranking'){
+        list=list.map((item,index)=>({item,index,rank:zeroRankingForName(item.name,item.key)})).sort((a,b)=>{
+          const ar=Number(a.rank?.average_rank),br=Number(b.rank?.average_rank);
+          const av=Number(a.rank?.average_rating),bv=Number(b.rank?.average_rating);
+          const aa=Number.isFinite(ar)&&ar>0&&Number.isFinite(av);
+          const bb=Number.isFinite(br)&&br>0&&Number.isFinite(bv);
+          if(aa&&bb){
+            if(ar!==br)return ar-br;
+            if(av!==bv)return bv-av;
+            return a.item.name.localeCompare(b.item.name,'sv',{sensitivity:'base'});
+          }
+          if(aa!==bb)return aa?-1:1;
+          return a.index-b.index;
+        }).map(entry=>entry.item);
+      }else list.sort((a,b)=>b.games-a.games||b.totalPoints-a.totalPoints||a.name.localeCompare(b.name,'sv'));
+
+      sehZeroPlayer.items=list;
+      sehZeroPlayer.page=1;
+      sehZeroPlayer.showAll=false;
+      renderZeroPlayerPage();
+    };
+    if(sehZeroPlayer.upperSort==='ranking'||sehZeroPlayer.upperSort==='average-ranking')loadZeroPlayerRanking().then(finish);
+    else finish();
+  }
+
+  function zeroCloneControlWithoutListeners(element){
+    if(!element)return null;
+    const clone=element.cloneNode(true);
+    element.replaceWith(clone);
+    return clone;
+  }
+
+  function zeroInstallPlayerControls(main){
+    if(!main||sehZeroPlayer.controlsRoot===main)return;
+    sehZeroPlayer.controlsRoot=main;
+
+    // Djuplänkar från divisioner och sökresultat ska öppna rätt filter även i webbappen.
+    try{
+      const query=new URLSearchParams((location.hash.split('?')[1]||''));
+      const requestedDivision=String(query.get('division')||'').trim();
+      const requestedSearch=String(query.get('q')||'').trim();
+      if(requestedDivision&&SEH_PLAYER_DIVISIONS.includes(requestedDivision))sehZeroPlayer.divisionFilter=requestedDivision;
+      if(requestedSearch)sehZeroPlayer.searchQuery=requestedSearch;
+    }catch(_){}
+
+    const compact=main.querySelector('.players-compact');
+    if(compact)compact.style.setProperty('display','none','important');
+
+    const search=zeroCloneControlWithoutListeners(main.querySelector('#playerSearch'));
+    if(search){
+      search.closest('.players-field')?.classList.add('seh-player-filter-search');
+      search.value=sehZeroPlayer.searchQuery||'';
+      search.addEventListener('input',event=>{
+        event.stopPropagation();
+        sehZeroPlayer.searchQuery=search.value;
+        zeroApplyLocalPlayerControls();
+      });
+    }
+
+    const division=zeroCloneControlWithoutListeners(main.querySelector('#divisionFilter'));
+    if(division){
+      division.closest('.players-field')?.classList.add('seh-player-filter-division');
+      division.replaceChildren();
+      const all=document.createElement('option');all.value='all';all.textContent='Alla divisioner';division.appendChild(all);
+      SEH_PLAYER_DIVISIONS.forEach(label=>{
+        const option=document.createElement('option');option.value=label;option.textContent=label;division.appendChild(option);
+      });
+      division.value=SEH_PLAYER_DIVISIONS.includes(sehZeroPlayer.divisionFilter)?sehZeroPlayer.divisionFilter:'all';
+      division.addEventListener('change',event=>{
+        event.stopPropagation();
+        sehZeroPlayer.divisionFilter=division.value||'all';
+        zeroApplyLocalPlayerControls();
+      });
+    }
+
+    const sort=zeroCloneControlWithoutListeners(main.querySelector('#playerSort'));
+    if(sort){
+      sort.closest('.players-field')?.classList.add('seh-player-filter-sort');
+      sort.replaceChildren();
+      const options=[
+        ['ranking','Bästa ranking'],['average-ranking','Bästa snittranking'],['games','Flest matcher'],['points','Flest poäng'],['clubs','Flest klubbar'],['name','Namn A–Ö']
+      ];
+      options.forEach(([value,label])=>{
+        const option=document.createElement('option');option.value=value;option.textContent=label;
+        sort.appendChild(option);
+      });
+      sort.value=options.some(([value])=>value===sehZeroPlayer.upperSort)?sehZeroPlayer.upperSort:'games';
+      sort.addEventListener('change',event=>{
+        event.stopPropagation();
+        sehZeroPlayer.upperSort=sort.value||'games';
+        zeroApplyLocalPlayerControls();
+      });
+    }
+
+    const role=main.querySelector('#roleFilter');
+    if(role){
+      const cleanRole=zeroCloneControlWithoutListeners(role);
+      cleanRole.closest('.players-field')?.classList.add('seh-player-filter-role');
+      cleanRole.style.setProperty('display','none','important');
+      const oldButtons=cleanRole.parentElement?.querySelector('.seh-zero-role-buttons');
+      oldButtons?.remove();
+      const buttons=document.createElement('div');buttons.className='seh-zero-role-buttons';
+      [['all','Alla'],['skater','Utespelare'],['goalie','Målvakter']].forEach(([value,label])=>{
+        const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.role=value;
+        button.classList.toggle('is-active',sehZeroPlayer.roleFilter===value);
+        button.addEventListener('click',()=>{
+          sehZeroPlayer.roleFilter=value;
+          buttons.querySelectorAll('button').forEach(item=>item.classList.toggle('is-active',item.dataset.role===value));
+          zeroApplyLocalPlayerControls();
+        });
+        buttons.appendChild(button);
+      });
+      cleanRole.insertAdjacentElement('afterend',buttons);
+    }
+  }
+
+  /* V742: top-level Spelare/Laghistoria use an app-owned body root.
+     This root survives with zero dependency on the website <main>. */
+  function sehNativeDirectoryHost(kind){
+    if(window.__SEH_DESKTOP_DEV__)return document.querySelector('main');
+    if(!['players','teams'].includes(kind))return null;
+    // App-owned overlays are authoritative. A pending directory fetch can finish
+    // after Tävlingar has opened; never recreate its higher native directory root
+    // until the overlay has closed.
+    if(document.querySelector('#seh-app-home.show,#seh-app-directory.show,#seh-app-competitions.show,#seh-app-more.show,#seh-app-favorites.show'))return null;
+    // V745: native directories own the entire content viewport. Never allow
+    // the generic loader or a stale route-transition layer to cover them.
+    document.body?.classList.remove('seh-loading','seh-route-transitioning');
+    document.getElementById('seh-route-transition-stage')?.replaceChildren();
+    sehPendingVisualRoute='';
+    sehPendingVisualUsedCache=false;
+    clearTimeout(sehPendingVisualTimer);
+    let root=document.getElementById('seh-native-directory-root');
+    if(!root){
+      root=document.createElement('section');
+      root.id='seh-native-directory-root';
+      document.body.appendChild(root);
+    }
+    if(root.dataset.kind!==kind){
+      root.replaceChildren();
+      root.className='';
+      root.dataset.kind=kind;
+      // V747: directory roots are reused between Laghistoria and Spelare.
+      // Never keep a stale "already built" flag after the children were cleared.
+      delete root.dataset.sehNativePlayerDirectory;
+      delete root.dataset.sehNativeTeamDirectory;
+      root.removeAttribute('aria-hidden');
+    }
+    return root;
+  }
+
+  function sehRemoveNativeDirectoryHost(){
+    document.getElementById('seh-native-directory-root')?.remove();
+  }
+
+  /* V742: Android owns Spelare completely. Build the source scaffold in-app
+     instead of waiting for the legacy website directory DOM. */
+  function sehEnsureNativePlayerDirectoryScaffold(main){
+    if(!main || window.__SEH_DESKTOP_DEV__)return main?.querySelector('#playerGrid')||null;
+    if(route().kind!=='players')return null;
+    if(main.dataset.sehNativePlayerDirectory==='1'){
+      const existingGrid=main.querySelector('#playerGrid');
+      if(existingGrid)return existingGrid;
+      // V747: stale state can remain after this shared root was emptied by another route.
+      // Rebuild instead of waiting forever for a grid that no longer exists.
+      delete main.dataset.sehNativePlayerDirectory;
+    }
+
+    // The old website page is not a fallback anymore. Remove it completely.
+    main.replaceChildren();
+    main.dataset.sehNativePlayerDirectory='1';
+    main.classList.add('seh-native-player-directory-source');
+    main.removeAttribute('aria-hidden');
+
+    const page=document.createElement('section');
+    page.className='seh-native-player-directory-frame';
+    page.innerHTML=`
+      <div class="seh-native-directory-head">
+        <span class="seh-native-directory-kicker">SVENSK eHOCKEY</span>
+        <h1>Spelare</h1>
+        <p>Svenska spelare, profiler, historik och statistik.</p>
+      </div>
+      <div class="players-filters seh-mobile-filter-zone">
+        <label class="players-field"><span>Sök</span><input id="playerSearch" type="search" placeholder="Sök spelare, lag eller liga" autocomplete="off"></label>
+        <label class="players-field"><span>Division</span><select id="divisionFilter"></select></label>
+        <label class="players-field"><span>Sortera</span><select id="playerSort"></select></label>
+        <label class="players-field"><span>Roll</span><select id="roleFilter"><option value="all">Alla</option></select></label>
+      </div>
+      <p id="playerResultText" class="player-directory__result seh-zero-player-source"></p>
+      <section id="playerGrid" class="seh-zero-player-source" aria-hidden="true"></section>
+      <nav id="playerPagination" class="seh-zero-player-source" aria-hidden="true"></nav>`;
+    main.appendChild(page);
+    return page.querySelector('#playerGrid');
+  }
+
+  function zeroPrepareOriginalPlayerArea(main){
+    const oldGrid=main.querySelector('#playerGrid');
+    const oldPager=main.querySelector('#playerPagination');
+    const oldResult=main.querySelector('#playerResultText');
+    oldGrid?.classList.add('seh-zero-player-source');
+    oldPager?.classList.add('seh-zero-player-source');
+    oldResult?.classList.add('seh-zero-player-source');
+    return {oldGrid,oldPager,oldResult};
+  }
+
+  function waitForZeroDirectPlayerMount(){
+    if(sehZeroPlayer.waitTimer)return;
+    sehZeroPlayer.waitTimer=setTimeout(()=>{
+      sehZeroPlayer.waitTimer=null;
+      buildZeroPlayerPage();
+    },100);
+  }
+
+  function buildZeroPlayerPage(){
+    if(route().kind!=='players')return;
+    const main=window.__SEH_DESKTOP_DEV__?document.querySelector('main'):sehNativeDirectoryHost('players');
+    if(!main){waitForZeroDirectPlayerMount();return;}
+
+    if(sehZeroPlayer.shell?.isConnected&&sehZeroPlayer.main===main){
+      sehZeroPlayer.ready=true;
+      zeroInstallPlayerControls(main);
+      return;
+    }
+    if(sehZeroPlayer.building)return;
+
+    let oldGrid=main.querySelector('#playerGrid');
+    if(!oldGrid && !window.__SEH_DESKTOP_DEV__)oldGrid=sehEnsureNativePlayerDirectoryScaffold(main);
+    if(!oldGrid){waitForZeroDirectPlayerMount();return;}
+
+    sehZeroPlayer.building=true;
+    try{
+      document.querySelectorAll('.seh-zero-player-shell').forEach(shell=>{if(!shell.isConnected||shell.closest('main')===main)shell.remove();});
+      zeroPrepareOriginalPlayerArea(main);
+
+      const shell=document.createElement('section');shell.className='seh-zero-player-shell';
+      const summary=document.createElement('p');summary.className='player-directory__result seh-zero-player-summary';summary.textContent='Laddar svenska spelare…';
+      const grid=document.createElement('section');grid.className='seh-zero-player-grid';
+      const pager=document.createElement('nav');pager.className='seh-zero-player-pager';pager.setAttribute('aria-label','Spelarsidor');
+      shell.append(summary,grid,pager);
+      oldGrid.insertAdjacentElement('beforebegin',shell);
+
+      sehZeroPlayer.main=main;
+      sehZeroPlayer.shell=shell;
+      sehZeroPlayer.summary=summary;
+      sehZeroPlayer.grid=grid;
+      sehZeroPlayer.pager=pager;
+      sehZeroPlayer.ready=true;
+      sehZeroPlayer.controlsRoot=null;
+      zeroInstallPlayerControls(main);
+
+      if(sehZeroPlayer.all.length>0){
+        zeroApplyLocalPlayerControls();
+        if(!sehZeroPlayer.directoryFullyLoaded)zeroLoadRemainingPlayerDirectory();
+      }else{
+        grid.innerHTML='<div class="seh-zero-player-loading">Laddar första spelarna…</div>';
+        loadZeroPlayerDirectory().then(()=>{
+          if(route().kind!=='players'||!sehZeroPlayer.shell?.isConnected)return;
+          zeroApplyLocalPlayerControls();
+        }).catch(error=>{
+          if(!sehZeroPlayer.summary||!sehZeroPlayer.grid)return;
+          sehZeroPlayer.summary.textContent='Ansluter till spelarregistret igen…';
+          sehZeroPlayer.grid.innerHTML='<div class="seh-zero-player-loading">Laddar spelare…</div>';
+          setTimeout(()=>{
+            if(route().kind!=='players'||!sehZeroPlayer.shell?.isConnected)return;
+            loadZeroPlayerDirectory().then(()=>{
+              if(route().kind==='players'&&sehZeroPlayer.shell?.isConnected)zeroApplyLocalPlayerControls();
+            }).catch(()=>{
+              if(!sehZeroPlayer.summary||!sehZeroPlayer.grid)return;
+              sehZeroPlayer.summary.textContent='Spelarna kunde inte laddas.';
+              sehZeroPlayer.grid.innerHTML='<div class="seh-zero-player-loading">Försök öppna Spelare igen.</div>';
+            });
+          },1200);
+        });
+      }
+
+      // Rankingen är sekundär data och är också en stor lista. Vänta tills
+      // spelarkatalogens bakgrundsbatcher är klara så Android inte laddar två
+      // stora register parallellt.
+      const startRankingLoad=()=>setTimeout(()=>{
+        if(route().kind!=='players'||!sehZeroPlayer.shell?.isConnected)return;
+        loadZeroPlayerRanking().then(()=>{
+          if(route().kind!=='players'||!sehZeroPlayer.shell?.isConnected||sehZeroPlayer.all.length<1)return;
+          if(sehZeroPlayer.upperSort==='ranking'||sehZeroPlayer.upperSort==='average-ranking')zeroApplyLocalPlayerControls();
+          else renderZeroPlayerPage();
+        });
+      },250);
+      if(sehZeroPlayer.directoryFullyLoaded)startRankingLoad();
+      else zeroLoadRemainingPlayerDirectory().then(startRankingLoad);
+    }finally{
+      sehZeroPlayer.building=false;
+    }
+  }
+
+  function playerDirectoryStable(){
+    return route().kind==='players'&&sehZeroPlayer.ready&&!!sehZeroPlayer.shell?.isConnected;
+  }
+
+  function adaptPlayerPagination(){buildZeroPlayerPage();}
+  function adaptPlayerCards(){buildZeroPlayerPage();}
+
+
+  function hideTeamSummaryBlock(mainEl){
+    if(!mainEl)return;
+
+    const summaryLabels=['VISAR LAG','ALLA LAGNAMN','SÄSONGER','DIVISIONER','MATCHER / VINSTER','SPELARE'];
+
+    const candidates=[...mainEl.querySelectorAll('section,article,div')].filter(el=>{
+      if(el.closest('.seh-mobile-team-card,.seh-compact-team,.seh-mobile-filter-zone,.seh-team-counts-compact')) return false;
+      const txt=(el.innerText||'').replace(/\s+/g,' ').trim();
+      if(!txt || txt.length>500) return false;
 
       const hits=summaryLabels.filter(label=>txt.toUpperCase().includes(label)).length;
       return hits>=4;
