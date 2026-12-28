@@ -21,7 +21,11 @@
     return data;
   }
   const teamLink=(id,t)=>SITE+'/lag/'+encodeURIComponent(t)+'?t='+id+'&phase=all';
-  const playerLink=(id,p)=>SITE+'/spelare/'+encodeURIComponent(p)+'?t='+id+'&phase=all';
+  const playerLink=(player,key)=>{
+    if(typeof window!=='undefined'&&typeof window.SEH_playerProfileUrl==='function')return window.SEH_playerProfileUrl(key,player.tag);
+    const slug=String(player.tag||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('sv-SE').replace(/[^a-z0-9]+/g,'');
+    const route=slug||key;return route?'#/spelare/'+encodeURIComponent(route):'#/spelare';
+  };
   function counts(data,player,team){
     let wins=0,zeros=0,complete=true,games=0;
     for(const m of data.matches){const p=m.players.find(p=>p.id===player&&p.team===team&&p.goalie);if(!p)continue;games++;
@@ -50,7 +54,7 @@
       for(const p of players.values()){
         if(p.country!=='SE')continue;
         const memberships=new Set([...(regular.players.find(x=>x.id===p.id)?.seenTeams||[]),...(playoff.players.find(x=>x.id===p.id)?.seenTeams||[]),...Object.keys(regular.players.find(x=>x.id===p.id)?.byTeam||{}),...Object.keys(playoff.players.find(x=>x.id===p.id)?.byTeam||{})]);
-        for(const team of memberships){if(!teams.has(team))continue;const t=teams.get(team),positions=p.positions||[];const mapped={ea_verified:true,ea_player_id:p.id,ea_profile_url:playerLink(id,p.id),player_key:identities.get(String(p.sgId))||null,sports_gamer_player_id:p.sgId||null,sports_gamer_player_url:p.sgId?'https://sportsgamer.gg/players/'+p.sgId:null,display_gamertag:p.tag,player_country:p.country,league_id:league,division,team_id:Number(team),team_name_in_tournament:t.name,primary_position:positions.some(s=>/DEFENSEMEN/.test(s))?'LD':positions.some(s=>/GOALIE/.test(s))?'G':positions.some(s=>/CENTER/.test(s))?'C':positions.some(s=>/LEFT_WING/.test(s))?'LW':'RW',ea_team_logo:t.logo||''};
+        for(const team of memberships){if(!teams.has(team))continue;const t=teams.get(team),positions=p.positions||[];const mapped={ea_verified:true,ea_player_id:p.id,ea_profile_url:playerLink(p,identities.get(String(p.sgId))||null),player_key:identities.get(String(p.sgId))||null,sports_gamer_player_id:p.sgId||null,sports_gamer_player_url:p.sgId?'https://sportsgamer.gg/players/'+p.sgId:null,display_gamertag:p.tag,player_country:p.country,league_id:league,division,team_id:Number(team),team_name_in_tournament:t.name,primary_position:positions.some(s=>/DEFENSEMEN/.test(s))?'LD':positions.some(s=>/GOALIE/.test(s))?'G':positions.some(s=>/CENTER/.test(s))?'C':positions.some(s=>/LEFT_WING/.test(s))?'LW':'RW',ea_team_logo:t.logo||''};
           for(const [prefix,phase]of Object.entries(stageMap)){const data=pair[phase],person=data.players.find(x=>x.id===p.id),byTeam=person?.byTeam?.[team],s=byTeam?.stats||{GP:0},g=byTeam?.goalie||{GP:0},coverage=byTeam?.goalieCoverage||null,c=counts(data,p.id,team);mapped[prefix+'_ea_defense']=defense(data,p.id,team);
             mapped[prefix+'_skater_games']=number(s.GP)??0;mapped[prefix+'_goalie_games']=number(g.GP)??0;
             for(const [field,key]of [['goals','G'],['assists','ASSISTS'],['points','POINTS'],['penalty_minutes','PENALTY_MINUTES'],['plus_minus','PLUSMINUS']])mapped[prefix+'_'+field]=number(s[key]);
