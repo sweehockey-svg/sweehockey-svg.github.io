@@ -1,0 +1,12 @@
+body.sec-training-page { margin: 0; overflow: hidden; }
+.sec-training-page #spaRouteView { margin: 0; padding: 0; max-width: none; }
+.sec-training-page .site-global-footer { display: none; }
+.seh-sec-training { width: 100%; margin: 0; padding: 0; }
+#seh-sec-training-frame {
+  display: block;
+  width: 100%;
+  height: calc(100dvh - var(--seh-main-header-height, 90px));
+  min-height: 180px;
+  border: 0;
+  background: #0a1220;
+}

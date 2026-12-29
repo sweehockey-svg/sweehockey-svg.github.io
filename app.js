@@ -18755,7 +18755,11 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
 
   const routeBodyClasses = {"home": "directory-page portal-page", "news": "directory-page portal-page", "players": "directory-page portal-page", "records": "directory-page portal-page recordbook-page", "freeAgents": "directory-page portal-page free-agents-page", "myProfile": "directory-page portal-page my-profile-page", "history": "directory-page", "player": "history-body", "team": "history-body", "teamTournament": "history-body", "tournament": "history-body tournament-overview-body", "shop": "directory-page shop-page", "support": "directory-page portal-page support-page", "ecl": "directory-page portal-page", "season": "directory-page portal-page", "writer": "directory-page writer-page", "admin": "directory-page"};
 
+  templates.secTraining = `<main class="seh-sec-training" aria-label="SEC Träning"><iframe id="seh-sec-training-frame" title="SEC Träning – tabell, matcher, lag och spelare" referrerpolicy="strict-origin-when-cross-origin"></iframe></main>`;
+  routeBodyClasses.secTraining = "directory-page sec-training-page";
+
   const routeControllers = {
+    secTraining: () => window.SEH_secTraining.init(),
     ecl: SEH_initEcl,
     news: SEH_initNews,
     history: SEH_initHistory,
@@ -19473,6 +19477,10 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
 
     if (!parts.length) return route;
 
+    if (parts[0] === "sec-traning" && parts.length === 1) {
+      return { ...route, key: "secTraining", label: "SEC Träning", active: "secTraining" };
+    }
+
     if (parts[0] === "skriv" && parts.length === 1) {
       return {
         ...route,
@@ -19766,7 +19774,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
             SEC
           </a>
 
-          <a href="/sec-traning/">SEC Träning</a>
+          <a href="#/sec-traning" class="${route.active === "secTraining" ? "is-active" : ""}" ${route.active === "secTraining" ? 'aria-current="page"' : ""}>SEC Träning</a>
 
           <a
             class="seh-nav-auth seh-nav-auth--writer ${route.active === "writer" ? "is-active" : ""}"
@@ -19989,6 +19997,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
 
     const titles = {
       home: "Svensk eHockey – Hem",
+      secTraining: "SEC Träning – Svensk eHockey",
       teamBuilds: "Svenska lagbyggen – Svensk eHockey",
       news: "Nyheter – Svensk eHockey",
       players: "Spelare – Svensk eHockey",
