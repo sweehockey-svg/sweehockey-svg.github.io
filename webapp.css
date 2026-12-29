@@ -19,3 +19,6 @@ html.seh-web-app input, html.seh-web-app select, html.seh-web-app textarea {
   font-size: max(16px, 1em) !important;
 }
 html.seh-web-app .home-android-cta, html.seh-web-app .home-iphone-cta { display: none !important; }
+
+/* Keep SEC training inside the web app, between its existing top and bottom bars. */
+html.seh-web-app body.seh-route-sec-training #seh-sec-training-frame{position:fixed!important;top:var(--seh-native-top)!important;bottom:var(--seh-native-bottom)!important;left:0!important;right:0!important;width:100%!important;height:calc(100dvh - var(--seh-native-top) - var(--seh-native-bottom))!important;min-height:0!important;max-width:none!important;margin:0!important;border:0!important;z-index:2147482700}

@@ -50,12 +50,12 @@
   const viewport = document.querySelector('meta[name="viewport"]');
   if (viewport) viewport.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
   const style = document.createElement('link');
-  style.rel = 'stylesheet'; style.href = '/webapp.css?v=1';
+  style.rel = 'stylesheet'; style.href = '/webapp.css?v=20261229-sec-training';
   document.head.appendChild(style);
   // Defer until the site's existing initialization and observer guards finish.
   setTimeout(function () {
     const script = document.createElement('script');
-    script.src = '/webapp-shell.js?v=20261228-mobile-saved-data';
+    script.src = '/webapp-shell.js?v=20261229-sec-training';
     script.onerror = function () { document.documentElement.classList.remove('seh-web-app'); };
     const push = document.createElement('script');
     push.src = '/webapp-push.js?v=1';
