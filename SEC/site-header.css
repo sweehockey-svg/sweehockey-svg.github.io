@@ -1,0 +1,50 @@
+#secSiteHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  border-top: 3px solid #24403f;
+  border-bottom: 1px solid rgba(255,255,255,.12);
+  background: rgba(7,8,8,.97);
+  color: #f4f1e9;
+  font-family: Inter, system-ui, sans-serif;
+  backdrop-filter: blur(18px);
+}
+#secSiteHeader .sec-site-header-inner {
+  display: grid;
+  grid-template-columns: 132px 120px minmax(0,1fr);
+  align-items: center;
+  width: min(1760px,calc(100% - 40px));
+  min-height: 88px;
+  margin-inline: auto;
+}
+#secSiteHeader .sec-site-brand { display: flex; align-items: center; min-height: 60px; padding-right: 12px; }
+#secSiteHeader .sec-site-brand img { display: block; width: auto; height: 46px; max-width: 120px; object-fit: contain; }
+#secSiteHeader .sec-site-current { display: grid; gap: 5px; align-content: center; align-self: stretch; padding-left: 20px; border-left: 1px solid rgba(255,255,255,.08); }
+#secSiteHeader .sec-site-current span { color: #858985; font-size: .55rem; font-weight: 800; letter-spacing: .15em; }
+#secSiteHeader .sec-site-current strong { font-size: .8rem; }
+#secSiteNavigation { display: flex; align-self: stretch; justify-content: center; gap: clamp(14px,1.5vw,28px); padding-left: 18px; }
+#secSiteNavigation a { position: relative; display: inline-flex; align-items: center; min-height: 44px; color: #969b97; font-size: .78rem; font-weight: 800; white-space: nowrap; text-decoration: none; }
+#secSiteNavigation a:hover, #secSiteNavigation a[aria-current] { color: #f4f1e9; }
+#secSiteNavigation a[aria-current]::after { position: absolute; inset: auto 0 23px; height: 3px; content: ''; background: #ffd000; }
+#secSiteHeader a:focus-visible, #secSiteMenuButton:focus-visible { outline: 2px solid #ffd000; outline-offset: 4px; }
+#secSiteMenuButton { display: none; }
+.sec-main-menu-page .top { top: 92px; }
+@media (min-width: 1101px) and (max-width: 1400px) {
+  #secSiteHeader .sec-site-header-inner { grid-template-columns: 120px minmax(0,1fr); }
+  #secSiteHeader .sec-site-current { display: none; }
+  #secSiteNavigation { gap: 15px; padding-left: 12px; }
+  #secSiteNavigation a { font-size: .75rem; }
+}
+@media (max-width: 1100px) {
+  #secSiteHeader .sec-site-header-inner { position: relative; grid-template-columns: 1fr auto; width: calc(100% - 32px); min-height: 72px; }
+  #secSiteHeader .sec-site-current { display: none; }
+  #secSiteHeader .sec-site-brand img { height: 40px; }
+  #secSiteMenuButton { display: grid; align-content: center; gap: 5px; width: 44px; height: 44px; padding: 11px; border: 1px solid rgba(255,255,255,.2); border-radius: 6px; background: transparent; color: #f4f1e9; cursor: pointer; }
+  #secSiteMenuButton span { height: 2px; width: 20px; background: currentColor; }
+  #secSiteNavigation { display: none; position: absolute; inset: 100% -16px auto; max-height: calc(100svh - 76px); overflow-y: auto; justify-content: stretch; gap: 0; padding: 10px 16px 16px; border-bottom: 1px solid rgba(255,255,255,.18); background: #090b0c; }
+  #secSiteHeader[data-menu-open] #secSiteNavigation { display: grid; }
+  #secSiteNavigation a { padding-inline: 12px; font-size: .95rem; }
+  #secSiteNavigation a[aria-current] { color: #ffd000; background: rgba(255,208,0,.08); }
+  #secSiteNavigation a[aria-current]::after { display: none; }
+  .sec-main-menu-page .top { top: 76px; }
+}

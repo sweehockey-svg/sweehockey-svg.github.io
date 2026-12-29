@@ -385,7 +385,7 @@
       <div class="shell">
         <main class="stage">
           ${renderTopbar(model)}
-          ${state.cupSnapshot?.archive ? '<p role="status" style="padding:10px 16px;margin:8px 0;color:#ffda8b;background:#282116;border:1px solid #6f5630;border-radius:8px">Arkivdata från 5 september 2026 – aktuell statistik är tillfälligt inte tillgänglig.</p>' : state.cupSnapshot ? '<p style="padding:4px 16px;color:#aab8ca;font-size:12px">Sparade SEC-data: ' + escapeHtml(new Date(state.cupSnapshot.exportedAt).toLocaleString("sv-SE", {timeZone:"Europe/Stockholm"})) + '</p>' : ""}
+          ${state.cupSnapshot?.archive ? "" : state.cupSnapshot ? '<p style="padding:4px 16px;color:#aab8ca;font-size:12px">Sparade SEC-data: ' + escapeHtml(new Date(state.cupSnapshot.exportedAt).toLocaleString("sv-SE", {timeZone:"Europe/Stockholm"})) + '</p>' : ""}
           <div class="view" data-view="${state.view}">
             ${renderView(model)}
           </div>
@@ -450,7 +450,6 @@
     const compact = state.view === "cups" && state.activeCupId;
     return `
       <header class="top ${compact ? "compactTop" : ""}">
-        ${renderMainNav()}
         <div>
           <p></p>
           ${compact ? "" : `<h1>${getViewTitle()}</h1>`}
