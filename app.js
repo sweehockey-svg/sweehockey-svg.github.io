@@ -15315,7 +15315,7 @@ function SEH_initShop() {
         <aside class="ecl-hub-current-v12840" aria-label="Aktuell ECL-säsong">
           <span>AKTUELL ECL-SÄSONG</span>
           <strong>ECL ’27: Winter</strong>
-          <p>Följ anmälda lag, trupper och valda divisioner. Matcher och spelstatistik visas först när de finns för Winter.</p>
+          <p>Säsongen är igång. Följ svenska lag och spelare med matchresultat, trupper och tillgänglig spelarstatistik.</p>
           <div>
             <a class="ecl-hub-button-v12840" href="#/sasong/ecl27winter">Öppna ECL ’27 Winter</a>
             <a class="ecl-hub-button-v12840 ecl-hub-button-v12840--ghost" href="#/sasong/ecl26spring">Föregående säsong: ECL ’26 Spring</a>
@@ -15326,16 +15326,16 @@ function SEH_initShop() {
       <section class="ecl-season-focus-v12840" aria-labelledby="eclLatestTitle">
         <div class="ecl-section-heading-v12840">
           <div>
-            <p class="directory-kicker">SENAST TILLGÄNGLIGA SÄSONG</p>
+            <p class="directory-kicker">SÄSONGEN PÅGÅR</p>
             <h2 id="eclLatestTitle">ECL ’27: Winter</h2>
-            <p>Registreringar, lagtrupper och ansökta divisioner finns tillgängliga nu.</p>
+            <p>Matchresultat, lagtrupper, spelarbyten och statistik finns samlat i säsongsöversikten.</p>
           </div>
           <a href="#/sasong/ecl27winter">Öppna säsongsöversikt →</a>
         </div>
         <div class="ecl-season-links-v12840">
-          <a href="#/sasong/ecl27winter?section=teams"><span>01</span><strong>Svenska lag</strong><small>Anmälda trupper och divisioner</small></a>
-          <a href="https://sportsgamer.gg/leagues/535/registration"><span>02</span><strong>Anmälan</strong><small>SportsGamer</small></a>
-          <a href="https://sportsgamer.gg/community/topic/7895-ecl-%E2%80%9927-winter-%E2%80%94-information-key-dates/"><span>03</span><strong>Viktiga datum</strong><small>Spelschema och kval</small></a>
+          <a href="#/sasong/ecl27winter?section=teams"><span>01</span><strong>Svenska lag</strong><small>Deltagande lag och trupper</small></a>
+          <a href="#/sasong/ecl27winter?section=matches"><span>02</span><strong>Matcher</strong><small>Resultat, datum och matchfakta</small></a>
+          <a href="#/sasong/ecl27winter?section=statistics"><span>03</span><strong>Statistik</strong><small>Topplistor för svenska spelare</small></a>
           <a href="#/ecl?view=archive"><span>04</span><strong>Arkiv</strong><small>Tidigare tävlingar och resultat</small></a>
         </div>
       </section>
@@ -21842,6 +21842,8 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
           <h2>${escapeHtml(season.title)}</h2>
           <p>${season.registrationRosters
             ? 'Följ de svenska lagen i Winter. Anmälan pågår och ansökta divisioner är preliminära. <a href="https://sportsgamer.gg/leagues/535/registration" target="_blank" rel="noopener">Anmälan ↗</a> · <a href="https://sportsgamer.gg/community/topic/7895-ecl-%E2%80%9927-winter-%E2%80%94-information-key-dates/" target="_blank" rel="noopener">Viktiga datum ↗</a>'
+            : season.id === "ecl27winter"
+            ? "Säsongen är igång. Följ svenska lag, matchresultat, spelarbyten och tillgänglig spelarstatistik i ECL ’27: Winter."
             : competitionName === "ECL" && season.archiveEra === "classic"
             ? "Historisk ECL-data från SportsGamer och Supabase. De vyer som visas nedan är de delar vi har tillräckligt bra data för från säsongen."
             : `Svensk bevakning av ${competitionName}. De vyer som visas är de delar där vi har tillräckligt bra historisk data.`}</p>
