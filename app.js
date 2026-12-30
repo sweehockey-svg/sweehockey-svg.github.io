@@ -2714,19 +2714,39 @@ function SEH_initPlayers() {
     }
   
     function applyRouteFilters() {
-      const routeQuery = window.SEH_ROUTE?.query;
-      if (!routeQuery) return;
+      const routeQuery = new URLSearchParams(location.hash.split("?")[1] || "");
+      const restoreSelect = (element, parameter) => {
+        const value = routeQuery.get(parameter);
+        if ([...element.options].some(option => option.value === value)) element.value = value;
+      };
+      elements.search.value = routeQuery.get("q") || "";
+      restoreSelect(elements.role, "role");
+      restoreSelect(elements.division, "division");
+      restoreSelect(elements.sort, "sort");
+      elements.compact.checked = routeQuery.get("compact") === "1";
+      const page = Number(routeQuery.get("page"));
+      state.page = Number.isSafeInteger(page) && page > 0 ? Math.min(page, 100000) : 1;
+      state.showAll = routeQuery.get("all") === "1";
+    }
 
-      const requestedDivision = clean(routeQuery.get("division"));
-      if (
-        requestedDivision &&
-        [...elements.division.options].some((option) => option.value === requestedDivision)
-      ) {
-        elements.division.value = requestedDivision;
-      }
-
-      const requestedSearch = clean(routeQuery.get("q"));
-      if (requestedSearch) elements.search.value = requestedSearch;
+    function saveRouteFilters() {
+      // Old asynchronous controllers must never rewrite another route's URL.
+      if (!elements.grid.isConnected || !/^#\/spelare(?:\?|$)/.test(location.hash)) return;
+      const url = new URL(location.href);
+      const query = new URLSearchParams(url.hash.split("?")[1] || "");
+      const set = (key, value, fallback) => {
+        if (value === fallback) query.delete(key);
+        else query.set(key, String(value));
+      };
+      set("q", elements.search.value, "");
+      set("role", elements.role.value, "all");
+      set("division", elements.division.value, "all");
+      set("sort", elements.sort.value, "ranking");
+      set("compact", elements.compact.checked ? "1" : "0", "0");
+      set("page", state.page, 1);
+      set("all", state.showAll ? "1" : "0", "0");
+      url.hash = "#/spelare" + (query.size ? "?" + query.toString() : "");
+      if (url.href !== location.href) history.replaceState(history.state, "", url);
     }
 
     function rankingForPlayer(player) {
@@ -2962,6 +2982,7 @@ function SEH_initPlayers() {
     }
   
     function render() {
+      if (!elements.grid.isConnected) return;
       applyFilters();
       const compact = elements.compact.checked;
       const viewportWidth = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0);
@@ -2974,6 +2995,7 @@ function SEH_initPlayers() {
             : 10;
       const totalPages = Math.max(1, Math.ceil(state.filtered.length / pageSize));
       state.page = Math.min(state.page, totalPages);
+      saveRouteFilters();
       const start = state.showAll ? 0 : (state.page - 1) * pageSize;
       const visible = state.showAll
         ? state.filtered
@@ -3055,6 +3077,8 @@ function SEH_initPlayers() {
       }, 140);
     });
 
+    buildDivisionFilter();
+    applyRouteFilters();
     load();
   })();
 }

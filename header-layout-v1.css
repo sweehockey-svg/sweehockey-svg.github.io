@@ -1,0 +1,25 @@
+/* Keep desktop navigation inside its grid track, separate from search/account. */
+@media (min-width: 921px) {
+  .seh-header .seh-header__inner {
+    grid-template-columns: 132px 160px minmax(0, 1fr) auto;
+  }
+  .seh-header .seh-nav {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 0 16px !important;
+    padding-inline: 14px !important;
+    box-sizing: border-box;
+  }
+  .seh-header .seh-nav > a {
+    min-height: 44px;
+  }
+  .seh-header .seh-nav > a.is-active::after {
+    bottom: 8px;
+  }
+}
+@media (min-width: 921px) and (max-width: 1400px) {
+  .seh-header .seh-current { display: none; }
+  .seh-header .seh-header__inner {
+    grid-template-columns: 112px minmax(0, 1fr) auto;
+  }
+}
