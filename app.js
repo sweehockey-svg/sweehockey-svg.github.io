@@ -2326,6 +2326,16 @@ function SEH_loadSavedPlayerDirectory() {
 window.SEH_loadSavedPlayerDirectory = SEH_loadSavedPlayerDirectory;
 window.SEH_useSavedPlayerDirectory = SEH_useSavedPlayerDirectory;
 
+function SEH_hasDisplayablePlayerHistory(row) {
+  const knownTeam = value => {
+    const name = String(value || "").trim().toLocaleLowerCase("sv-SE");
+    return Boolean(name && !["okänt lag","unknown team","unknown","–","-"].includes(name));
+  };
+  if (knownTeam(row.team_name_in_tournament) || knownTeam(row.team_current_name) || Number(row.team_id) > 0) return true;
+  const stats = ["appearance_games","total_skater_games","total_goalie_games","regular_skater_games","playoff_skater_games","regular_goalie_games","playoff_goalie_games","total_goals","total_assists","total_points","total_goalie_saves","total_goalie_wins","total_goalie_goals_allowed","regular_goals","playoff_goals","regular_assists","playoff_assists","regular_points","playoff_points","regular_goalie_saves","playoff_goalie_saves"];
+  return stats.some(key => Number(row[key]) > 0);
+}
+
 function SEH_initPlayers() {
   /* ======================================================
      ROUTE CONTROLLER: players
@@ -2827,7 +2837,7 @@ function SEH_initPlayers() {
             <div class="players-card__metrics-v122">
               <div><span>MATCHER</span><strong>${player.games.toLocaleString("sv-SE")}</strong></div>
               <div><span>${secondaryLabel}</span><strong>${secondaryValue}</strong></div>
-              <div><span>SÄSONGER</span><strong>${player.seasons.toLocaleString("sv-SE")}</strong></div>
+              <div><span>SÄSONGER</span><strong data-player-season-count>${state.snapshot ? "–" : player.seasons.toLocaleString("sv-SE")}</strong></div>
             </div>
             <div class="players-card__footer-v12882">
               <div class="players-card__latest-v122">
@@ -2842,6 +2852,7 @@ function SEH_initPlayers() {
           </div>
         </div>
       `;
+      if (state.snapshot) window.SEH_playerHistoryCounts?.observe(link.querySelector("[data-player-season-count]"), player.key);
       const logoNode = link.querySelector(".players-card__team-logo-v122");
       if (logoNode) {
         if (isFreeAgent) {
@@ -3002,6 +3013,7 @@ function SEH_initPlayers() {
         : state.filtered.slice(start, start + pageSize);
   
       elements.grid.classList.toggle("is-compact", compact);
+      window.SEH_playerHistoryCounts?.reset();
       elements.grid.replaceChildren(...visible.map(playerCard));
       elements.result.textContent = state.filtered.length
         ? state.showAll
@@ -4189,15 +4201,7 @@ function SEH_initPlayer() {
     }
   
     // A roster-only record without a resolved club or match statistics is not a played tournament.
-    function hasDisplayablePlayerHistory(row) {
-      const knownTeam = value => {
-        const name = String(value || "").trim().toLocaleLowerCase("sv-SE");
-        return Boolean(name && !["okänt lag","unknown team","unknown","–","-"].includes(name));
-      };
-      if (knownTeam(row.team_name_in_tournament) || knownTeam(row.team_current_name) || Number(row.team_id) > 0) return true;
-      const stats = ["appearance_games","total_skater_games","total_goalie_games","regular_skater_games","playoff_skater_games","regular_goalie_games","playoff_goalie_games","total_goals","total_assists","total_points","total_goalie_saves","total_goalie_wins","total_goalie_goals_allowed","regular_goals","playoff_goals","regular_assists","playoff_assists","regular_points","playoff_points","regular_goalie_saves","playoff_goalie_saves"];
-      return stats.some(key => Number(row[key]) > 0);
-    }
+    // Visibility filtering is shared with the directory season count.
 
     function normalize(row) {
       const competitionCode = inferCompetitionCode(row);
@@ -7388,7 +7392,7 @@ function SEH_initPlayer() {
           const historyRows = (playerSnapshot ? playerSnapshot.history : await fetchPlayerHistory(
             playerKey,
             directoryRow
-          )).filter(hasDisplayablePlayerHistory);
+          )).filter(SEH_hasDisplayablePlayerHistory);
   
           if (!historyRows.length) {
             // Visa åtminstone den korrekta katalogsammanfattningen i stället
