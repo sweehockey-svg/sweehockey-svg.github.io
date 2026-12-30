@@ -10,8 +10,42 @@
     *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#3c321b55,transparent 34%),var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.6}
     main{width:min(100% - 30px,820px);margin:0 auto;padding:40px 0 70px}a{color:var(--cyan)}.back{display:inline-block;margin-bottom:28px;color:var(--gold);font-weight:800;text-decoration:none}.kicker{color:var(--gold);font-size:.76rem;font-weight:900;letter-spacing:.14em}h1{font-size:clamp(2rem,7vw,3.8rem);line-height:1.02;margin:.35rem 0 1rem}h2{font-size:1.25rem;margin:0 0 .45rem}p,li{color:var(--muted)}.lead{font-size:1.05rem;max-width:68ch}.card{background:linear-gradient(145deg,#0d1421,var(--card));border:1px solid var(--line);border-radius:18px;padding:clamp(18px,4vw,28px);margin-top:14px}.card p:last-child{margin-bottom:0}.card ul{padding-left:1.2rem}.delete{border-color:#ff858544}.button{display:inline-block;border:1px solid var(--gold);border-radius:11px;background:var(--gold);color:#090b10;text-decoration:none;font-weight:900;padding:11px 15px;margin-top:8px}.meta{font-size:.85rem;color:#858d99}strong{color:var(--text)}
   </style>
+  <link rel="stylesheet" href="/SEC/site-header.css?v=20261229-v1">
+  <style>#secSiteHeader{display:block;max-width:none;margin:0;padding:0;line-height:normal}</style>
 </head>
 <body>
+  <header id="secSiteHeader" aria-label="Svensk eHockey">
+    <div class="sec-site-header-inner">
+      <a class="sec-site-brand" href="/#/" aria-label="Svensk eHockey – startsida"><img src="/assets/SeHlogga.png" alt="" width="150" height="46"></a>
+      <div class="sec-site-current"><span>AKTUELL VY</span><strong>Integritet</strong></div>
+      <button id="secSiteMenuButton" type="button" aria-expanded="false" aria-controls="secSiteNavigation" aria-label="Öppna meny"><span></span><span></span><span></span></button>
+      <nav id="secSiteNavigation" aria-label="Huvudnavigation"><a href="/#/">Hem</a><a href="/#/nyheter">Nyheter</a><a href="/#/spelare">Spelare</a><a href="/#/rekord">Rekord</a><a href="/#/laghistoria">Laghistoria</a><a href="/#/ecl">Tävlingar</a><a href="/match-tv/">Match-TV</a><a href="/#/free-agents">Free Agents</a><a href="/shop/">Shop</a><a href="/SEC/">SEC</a><a href="/#/sec-traning">SEC Träning</a></nav>
+    </div>
+  </header>
+  <script>
+    (function () {
+      var header = document.getElementById("secSiteHeader");
+      var button = document.getElementById("secSiteMenuButton");
+      var nav = document.getElementById("secSiteNavigation");
+      function closeMenu() {
+        header.removeAttribute("data-menu-open");
+        button.setAttribute("aria-expanded", "false");
+        button.setAttribute("aria-label", "Öppna meny");
+      }
+      button.addEventListener("click", function () {
+        var open = button.getAttribute("aria-expanded") !== "true";
+        header.toggleAttribute("data-menu-open", open);
+        button.setAttribute("aria-expanded", String(open));
+        button.setAttribute("aria-label", open ? "Stäng meny" : "Öppna meny");
+      });
+      nav.addEventListener("click", function (event) { if (event.target.closest("a")) closeMenu(); });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && button.getAttribute("aria-expanded") === "true") { closeMenu(); button.focus(); }
+      });
+      window.addEventListener("hashchange", closeMenu);
+      window.matchMedia("(min-width: 1101px)").addEventListener("change", closeMenu);
+    }());
+  </script>
   <main>
     <a class="back" href="/">← Till Svensk eHockey</a>
     <div class="kicker">SVENSK eHOCKEY / ANDROID-APP</div>

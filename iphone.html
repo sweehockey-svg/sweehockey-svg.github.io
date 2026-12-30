@@ -101,8 +101,42 @@
       .content{margin:14px 12px 0}.card{padding:23px 18px}.steps{gap:9px}footer{margin:20px 16px 0;align-items:flex-start;flex-direction:column}.footer-tag{text-align:left}
     }
   </style>
+  <link rel="stylesheet" href="/SEC/site-header.css?v=20261229-v1">
+  <style>#secSiteHeader{display:block;max-width:none;margin:0;padding:0;line-height:normal}</style>
 </head>
 <body>
+  <header id="secSiteHeader" aria-label="Svensk eHockey">
+    <div class="sec-site-header-inner">
+      <a class="sec-site-brand" href="/#/" aria-label="Svensk eHockey – startsida"><img src="/assets/SeHlogga.png" alt="" width="150" height="46"></a>
+      <div class="sec-site-current"><span>AKTUELL VY</span><strong>iPhone</strong></div>
+      <button id="secSiteMenuButton" type="button" aria-expanded="false" aria-controls="secSiteNavigation" aria-label="Öppna meny"><span></span><span></span><span></span></button>
+      <nav id="secSiteNavigation" aria-label="Huvudnavigation"><a href="/#/">Hem</a><a href="/#/nyheter">Nyheter</a><a href="/#/spelare">Spelare</a><a href="/#/rekord">Rekord</a><a href="/#/laghistoria">Laghistoria</a><a href="/#/ecl">Tävlingar</a><a href="/match-tv/">Match-TV</a><a href="/#/free-agents">Free Agents</a><a href="/shop/">Shop</a><a href="/SEC/">SEC</a><a href="/#/sec-traning">SEC Träning</a></nav>
+    </div>
+  </header>
+  <script>
+    (function () {
+      var header = document.getElementById("secSiteHeader");
+      var button = document.getElementById("secSiteMenuButton");
+      var nav = document.getElementById("secSiteNavigation");
+      function closeMenu() {
+        header.removeAttribute("data-menu-open");
+        button.setAttribute("aria-expanded", "false");
+        button.setAttribute("aria-label", "Öppna meny");
+      }
+      button.addEventListener("click", function () {
+        var open = button.getAttribute("aria-expanded") !== "true";
+        header.toggleAttribute("data-menu-open", open);
+        button.setAttribute("aria-expanded", String(open));
+        button.setAttribute("aria-label", open ? "Stäng meny" : "Öppna meny");
+      });
+      nav.addEventListener("click", function (event) { if (event.target.closest("a")) closeMenu(); });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && button.getAttribute("aria-expanded") === "true") { closeMenu(); button.focus(); }
+      });
+      window.addEventListener("hashchange", closeMenu);
+      window.matchMedia("(min-width: 1101px)").addEventListener("change", closeMenu);
+    }());
+  </script>
   <main class="shell">
     <a class="back" href="/?webapp=0#/">← Till vanliga Svensk eHockey</a>
 

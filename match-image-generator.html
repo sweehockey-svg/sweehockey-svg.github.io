@@ -7,14 +7,42 @@
   <title>Match Graphics · Svensk eHockey</title>
   <link rel="stylesheet" href="match-image-generator.css?v=82-brand-logo">
   <style>main[hidden]{display:none!important}</style>
+  <link rel="stylesheet" href="/SEC/site-header.css?v=20261229-v1">
+  <style>#secSiteHeader{display:block;max-width:none;margin:0;padding:0;line-height:normal}</style>
 </head>
 <body>
-  <header class="lab-topbar">
-    <a class="lab-brand" href="javascript:void(0)" aria-label="Svensk eHockey Match Graphics">
-      <span class="lab-brand-mark"><img src="assets/SeHlogga.png" alt="" aria-hidden="true"></span>
-      <span><strong>SVENSK eHOCKEY</strong><small>MATCH GRAPHICS</small></span>
-    </a>
+  <header id="secSiteHeader" aria-label="Svensk eHockey">
+    <div class="sec-site-header-inner">
+      <a class="sec-site-brand" href="/#/" aria-label="Svensk eHockey – startsida"><img src="/assets/SeHlogga.png" alt="" width="150" height="46"></a>
+      <div class="sec-site-current"><span>AKTUELL VY</span><strong>Bildverktyg</strong></div>
+      <button id="secSiteMenuButton" type="button" aria-expanded="false" aria-controls="secSiteNavigation" aria-label="Öppna meny"><span></span><span></span><span></span></button>
+      <nav id="secSiteNavigation" aria-label="Huvudnavigation"><a href="/#/">Hem</a><a href="/#/nyheter">Nyheter</a><a href="/#/spelare">Spelare</a><a href="/#/rekord">Rekord</a><a href="/#/laghistoria">Laghistoria</a><a href="/#/ecl">Tävlingar</a><a href="/match-tv/">Match-TV</a><a href="/#/free-agents">Free Agents</a><a href="/shop/">Shop</a><a href="/SEC/">SEC</a><a href="/#/sec-traning">SEC Träning</a></nav>
+    </div>
   </header>
+  <script>
+    (function () {
+      var header = document.getElementById("secSiteHeader");
+      var button = document.getElementById("secSiteMenuButton");
+      var nav = document.getElementById("secSiteNavigation");
+      function closeMenu() {
+        header.removeAttribute("data-menu-open");
+        button.setAttribute("aria-expanded", "false");
+        button.setAttribute("aria-label", "Öppna meny");
+      }
+      button.addEventListener("click", function () {
+        var open = button.getAttribute("aria-expanded") !== "true";
+        header.toggleAttribute("data-menu-open", open);
+        button.setAttribute("aria-expanded", String(open));
+        button.setAttribute("aria-label", open ? "Stäng meny" : "Öppna meny");
+      });
+      nav.addEventListener("click", function (event) { if (event.target.closest("a")) closeMenu(); });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && button.getAttribute("aria-expanded") === "true") { closeMenu(); button.focus(); }
+      });
+      window.addEventListener("hashchange", closeMenu);
+      window.matchMedia("(min-width: 1101px)").addEventListener("change", closeMenu);
+    }());
+  </script>
 
   <main class="generator-shell" hidden>
     <section class="hero">
