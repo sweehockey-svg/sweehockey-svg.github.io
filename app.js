@@ -15327,6 +15327,17 @@ function SEH_initShop() {
         </aside>
       </section>
 
+      <section class="ecl-season-focus-v12840" aria-labelledby="ownCompetitionsTitle">
+        <div class="ecl-section-heading-v12840">
+          <div>
+            <p class="directory-kicker">SVENSK eHOCKEY</p>
+            <h2 id="ownCompetitionsTitle">Egna turneringar</h2>
+            <p>Anmäl lag, välj spelare ur vårt register och lägg till nya. Hantera trupper och EA-kopplingar på samma plats.</p>
+          </div>
+          <a class="ecl-hub-button-v12840" href="/turneringar/">Öppna egna turneringar</a>
+        </div>
+      </section>
+
       <section class="ecl-season-focus-v12840" aria-labelledby="eclLatestTitle">
         <div class="ecl-section-heading-v12840">
           <div>
