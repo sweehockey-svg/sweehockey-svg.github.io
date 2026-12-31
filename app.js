@@ -20380,10 +20380,15 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
             : { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight };
           const horizontalPadding = boxWidth * 0.018;
           const topPadding = 0;
+          // Tall source portraits show more torso than the existing 3:4 close-ups.
+          // Keep the head at the top and bring those portraits to the same closer framing.
+          const isPlaceholder = /1DEFAULTBILDID/i.test(img.currentSrc || img.src);
+          const sourceAspect = img.naturalWidth / img.naturalHeight;
+          const closeup = isPlaceholder ? 1 : Math.min(1.35, Math.max(1, Math.pow(0.75 / sourceAspect, 2.4)));
           const scale = Math.max(
             Math.max(1, boxWidth - horizontalPadding * 2) / safeBounds.width,
             Math.max(1, boxHeight - topPadding) / safeBounds.height
-          );
+          ) * closeup;
           const translateX = (boxWidth / 2) - ((safeBounds.x + safeBounds.width / 2) * scale);
           const translateY = topPadding - (safeBounds.y * scale);
           img.style.width = `${img.naturalWidth * scale}px`;
