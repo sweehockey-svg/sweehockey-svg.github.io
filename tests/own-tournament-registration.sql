@@ -1,4 +1,5 @@
 -- Executed after the migration inside BEGIN ... ROLLBACK. No test data is committed.
+BEGIN;
 create temporary table own_test_context(admin_uid uuid,captain_uid uuid,other_uid uuid);
 insert into own_test_context
 select w.auth_uid,(select user_id from auth.identities where provider='discord' and user_id<>w.auth_uid order by user_id limit 1),
@@ -91,3 +92,4 @@ begin
 end$$;
 reset role;
 select 'transactional own tournament tests passed' as result;
+ROLLBACK;
