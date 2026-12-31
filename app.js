@@ -20452,11 +20452,15 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
         }
       };
 
-      if (img.complete) {
-        applyFit();
-      } else {
-        img.addEventListener('load', applyFit, { once: true });
+      // Refit when an approved portrait replaces a fallback after the first load.
+      if (!img.dataset.top3LoadBound) {
+        img.dataset.top3LoadBound = '1';
+        img.addEventListener('load', () => {
+          delete img.dataset.trimBounds;
+          applyFit();
+        });
       }
+      if (img.complete) applyFit();
     });
   }
 
