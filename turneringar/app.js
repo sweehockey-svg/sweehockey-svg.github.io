@@ -1,5 +1,6 @@
 (() => {
  'use strict';
+ const demoMode=location.pathname.endsWith('/turneringar/demo.html');
  const $=id=>document.getElementById(id);
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const labels={draft:'Utkast',registration_open:'Anmälan öppen',registration_closed:'Anmälan stängd',archived:'Arkiverad',submitted:'Inskickad',approved:'Godkänd',rejected:'Avslagen',pending:'Väntar på granskning',confirmed:'Bekräftad av admin'};
@@ -35,13 +36,13 @@
    const result=await rpc('seh_own_command',{p_op:op,p_data:data,p_request_id:crypto.randomUUID()});
    committed=true;
    if(op==='entry_create')selectedEntry=result.id;
-   await refresh();notice('Sparat i databasen.');return result;
-  }catch(e){if(committed)e.message='Ändringen är sparad, men listan kunde inte läsas in. Ladda om för att se den.';notice(e.message,true);throw e;}
+   await refresh();notice(demoMode?'Sparat bara i demoläget i den här webbläsaren.':'Sparat i databasen.');return result;
+  }catch(e){if(committed)e.message=demoMode?'Teständringen sparades lokalt, men listan kunde inte läsas in. Ladda om sidan.':'Ändringen är sparad, men listan kunde inte läsas in. Ladda om för att se den.';notice(e.message,true);throw e;}
   finally{busy=false;controls.filter(b=>b.isConnected).forEach(b=>b.disabled=false);}
  }
  function cupCard(c){const open=c.status==='registration_open'&&Date.now()<Date.parse(c.registration_closes_at);return `<article class="card cup"><div class="row"><span class="tag ${open?'gold':''}">${esc(labels[c.status]||c.status)}</span><span class="muted">${esc(c.season)}</span></div><h2>${esc(c.name)}</h2><p>${date(c.starts_at)} – ${date(c.ends_at)}</p><dl><div><dt>Trupp</dt><dd>${c.min_roster}–${c.max_roster} spelare</dd></div><div><dt>Sista anmälan</dt><dd>${date(c.registration_closes_at)}</dd></div></dl><button data-cup="${esc(c.id)}" ${open?'':'disabled'}>${open?'Anmäl lag':'Anmälan är stängd'}</button></article>`}
  function render(){
-  $('account').innerHTML=session?`<span>Inloggad</span><button id="logout" class="quiet">Logga ut</button>`:'<button id="login">Logga in med Discord</button>';
+  $('account').innerHTML=demoMode?'<span class="tag gold">Demokonto · ingen inloggning behövs</span>':session?`<span>Inloggad</span><button id="logout" class="quiet">Logga ut</button>`:'<button id="login">Logga in med Discord</button>';
   $('tabs').innerHTML=`<button data-tab="overview" aria-selected="${tab==='overview'}">Turneringar</button>${session?`<button data-tab="registration" aria-selected="${tab==='registration'}">Mina lag & anmälningar</button>`:''}${state.admin?`<button data-tab="admin" aria-selected="${tab==='admin'}">Arrangör</button>`:''}`;
   if(!session&&tab!=='overview')tab='overview';
   const view=$('workspace');
@@ -67,7 +68,7 @@
   ${!canEdit?'<p class="notice">Truppen är låst. Ändringar hanteras av arrangören och sparas i historiken.</p>':''}
   ${members.length?`<div class="table-scroll"><table><thead><tr><th>Spelare</th><th>Position</th><th>Från</th><th>Till</th><th>EA-koppling</th></tr></thead><tbody>${members.map(r=>`<tr><td><strong>${esc(r.gamertag)}</strong><small>Spelar-ID ${r.player_id}</small></td><td>${esc(r.position)}</td><td>${date(r.valid_from)}</td><td>${date(r.valid_until)}</td><td>${state.ea_links.filter(l=>l.player_id===r.player_id).map(l=>`<small>${esc(l.platform)} · ${esc(l.ea_player_id)} · ${esc(labels[l.status])}</small>`).join('')||'Saknas'}</td></tr>`).join('')}</tbody></table></div>`:'<p>Truppen är tom.</p>'}
   ${canEdit?`<div class="two spaced"><section><h3>Välj befintlig spelare</h3><form id="search-form" class="search"><label>Sök i spelarregistret<input id="player-query" name="query" type="search" minlength="2" maxlength="80" required placeholder="Skriv gamertag"></label><button class="quiet">Sök</button></form><form id="existing-player-form"><label>Sökresultat<select id="existing-player" name="player_id" required><option value="">Sök och välj spelare</option></select></label>${rosterFields(c)}<button>Lägg till vald spelare</button></form></section>
-  <section><details><summary>Spelaren finns inte i databasen</summary><form id="new-player-form"><label>Gamertag<input name="gamertag" minlength="2" maxlength="100" required></label><label>Land<select name="country"><option value="">Ej angivet</option><option value="SE">Sverige</option><option value="FI">Finland</option><option value="NO">Norge</option><option value="DK">Danmark</option><option value="DE">Tyskland</option><option value="GB">Storbritannien</option><option value="US">USA</option><option value="CA">Kanada</option></select></label>${rosterFields(c)}<p class="hint">En ny post skapas i vårt gemensamma spelarregister. Ett befintligt namn slås aldrig ihop automatiskt.</p><button>Skapa spelare och lägg till i truppen</button></form></details></section></div>`:''}
+  <section><details><summary>Spelaren finns inte i databasen</summary><form id="new-player-form"><label>Gamertag<input name="gamertag" minlength="2" maxlength="100" required></label><label>Land<select name="country"><option value="">Ej angivet</option><option value="SE">Sverige</option><option value="FI">Finland</option><option value="NO">Norge</option><option value="DK">Danmark</option><option value="DE">Tyskland</option><option value="GB">Storbritannien</option><option value="US">USA</option><option value="CA">Kanada</option></select></label>${rosterFields(c)}<p class="hint">${demoMode?'Testspelaren läggs bara till i ditt lokala demoregister.':'En ny post skapas i vårt gemensamma spelarregister. Ett befintligt namn slås aldrig ihop automatiskt.'}</p><button>Skapa spelare och lägg till i truppen</button></form></details></section></div>`:''}
   ${members.length?`<details class="spaced"><summary>Koppla spelare till EA</summary><form id="ea-link-form"><label>Spelare<select name="player_id">${[...new Map(members.map(r=>[r.player_id,r])).values()].map(r=>option(r.player_id,r.gamertag)).join('')}</select></label><div class="two"><label>EA Player ID<input name="ea_player_id" inputmode="numeric" pattern="[1-9][0-9]{0,24}" required maxlength="25"></label><label>Plattform<select name="platform"><option value="ps5">PS5</option><option value="xbsx">Xbox Series</option></select></label></div><p class="hint">Använd spelarens ID ur EA-underlaget, inte klubb-ID eller gamertag. Kopplingen väntar på administratörens kontroll. Ett namnbyte skapar ingen ny spelare.</p><button>Skicka EA-koppling för granskning</button></form></details>`:''}
   ${e.status==='draft'?`<div class="row spaced"><p>Minst ${c.min_roster} spelare krävs. Arrangören granskar anmälan och EA-kopplingarna.</p><button data-write data-submit="${e.id}" ${canEdit&&count>=c.min_roster?'':'disabled'}>Skicka anmälan</button></div>`:''}
   ${e.review_note?`<p class="notice">Arrangörens besked: ${esc(e.review_note)}</p>`:''}
@@ -101,16 +102,22 @@
   document.querySelectorAll('[data-submit]').forEach(b=>b.onclick=()=>command('entry_submit',{entry_id:entry().id,revision:entry().revision}).catch(()=>{}));
   onForm('competition-form',d=>command('competition_save',{...d,min_roster:Number(d.min_roster),max_roster:Number(d.max_roster),...Object.fromEntries(['starts_at','ends_at','registration_closes_at','roster_locks_at'].map(k=>[k,iso(d[k])]))}));
   document.querySelectorAll('[data-cup-status]').forEach(b=>b.onclick=()=>{const c=state.competitions.find(c=>c.id===b.dataset.cupStatus);command('competition_save',{...c,status:b.dataset.status}).catch(()=>{})});
-  document.querySelectorAll('[data-copy-cup]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+'/turneringar/?cup='+encodeURIComponent(b.dataset.copyCup));notice('Anmälningslänken är kopierad.');}catch{notice(location.origin+'/turneringar/?cup='+encodeURIComponent(b.dataset.copyCup))}});
+  document.querySelectorAll('[data-copy-cup]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+'/turneringar/'+(demoMode?'demo.html':'')+'?cup='+encodeURIComponent(b.dataset.copyCup));notice('Anmälningslänken är kopierad.');}catch{notice(location.origin+'/turneringar/'+(demoMode?'demo.html':'')+'?cup='+encodeURIComponent(b.dataset.copyCup))}});
   document.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>{const e=state.entries.find(e=>e.id===b.dataset.review);command('entry_review',{entry_id:e.id,revision:e.revision,status:b.dataset.status,reason:$('reason-'+e.id).value}).catch(()=>{})});
   document.querySelectorAll('[data-link-review]').forEach(b=>b.onclick=()=>command('ea_link_review',{id:b.dataset.linkReview,status:b.dataset.status,reason:$('reason-'+b.dataset.linkReview).value}).catch(()=>{}));
   onForm('transfer-form',d=>{const r=state.rosters.find(r=>r.id===d.roster_id),e=state.entries.find(e=>e.id===r.entry_id);return command('transfer',{...d,entry_id:e.id,revision:e.revision,valid_from:iso(d.valid_from)})});
-  $('export')?.addEventListener('click',()=>{const blob=new Blob([JSON.stringify({format:'seh-own-preparation-v1',exported_at:new Date().toISOString(),sync_enabled:false,state},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='egna-turneringar-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
+  $('export')?.addEventListener('click',()=>{const blob=new Blob([JSON.stringify({format:demoMode?'seh-own-demo-v1':'seh-own-preparation-v1',exported_at:new Date().toISOString(),sync_enabled:false,state},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(demoMode?'demo-egna-turneringar-':'egna-turneringar-')+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
  }
  $('retry').onclick=async()=>{try{notice('Försöker igen…');await refresh();notice('Uppgifterna är inlästa.')}catch(e){notice(e.message,true)}};
  async function start(){
   render();
   try{
+   if(demoMode){
+    if(!window.SEH_OWN_DEMO?.createClient)throw Error('Demoläget kunde inte laddas. Ladda om sidan.');
+    sb=window.SEH_OWN_DEMO.createClient();
+    session=(await sb.auth.getSession()).data.session;
+    await refresh();notice('Demoläge – alla uppgifter stannar i den här webbläsaren.');return;
+   }
    const config=window.SEH_CONFIG||window.EHOCKEY_CONFIG||{};
    if(!window.supabase?.createClient||!config.supabaseUrl)throw Error('Sidans anslutning kunde inte laddas. Ladda om sidan.');
    sb=window.supabase.createClient(config.supabaseUrl,config.supabasePublishableKey||config.supabaseAnonKey);

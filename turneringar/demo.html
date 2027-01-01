@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Demo · Laganmälan · Svensk eHockey</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'"><meta name="robots" content="noindex,nofollow"><meta name="description" content="Anmäl lag till Svensk eHockeys egna turneringar. Hantera trupper, spelarregistrering och EA-kopplingar.">
+<link rel="stylesheet" href="/SEC/site-header.css?v=20261229-v1"><link rel="stylesheet" href="./style.css?v=20270101-demo1"></head>
+<body class="sec-main-menu-page">
+  <header id="secSiteHeader" aria-label="Svensk eHockey">
+    <div class="sec-site-header-inner">
+      <a class="sec-site-brand" href="/#/" aria-label="Svensk eHockey – startsida"><img src="/assets/SeHlogga.png" alt="" width="150" height="46"></a>
+      <div class="sec-site-current"><span>AKTUELL VY</span><strong>Egna turneringar</strong></div>
+      <button id="secSiteMenuButton" type="button" aria-expanded="false" aria-controls="secSiteNavigation" aria-label="Öppna meny"><span></span><span></span><span></span></button>
+      <nav id="secSiteNavigation" aria-label="Huvudnavigation"><a href="/#/">Hem</a><a href="/#/nyheter">Nyheter</a><a href="/#/spelare">Spelare</a><a href="/#/rekord">Rekord</a><a href="/#/laghistoria">Laghistoria</a><a href="/#/ecl" aria-current="page">Tävlingar</a><a href="/match-tv/">Match-TV</a><a href="/#/free-agents">Free Agents</a><a href="/shop/">Shop</a><a href="/SEC/">SEC</a><a href="/#/sec-traning">SEC Träning</a></nav>
+    </div>
+  </header>
+  <script>
+    (function () {
+      var header = document.getElementById("secSiteHeader");
+      var button = document.getElementById("secSiteMenuButton");
+      var nav = document.getElementById("secSiteNavigation");
+      function closeMenu() {
+        header.removeAttribute("data-menu-open");
+        button.setAttribute("aria-expanded", "false");
+        button.setAttribute("aria-label", "Öppna meny");
+      }
+      button.addEventListener("click", function () {
+        var open = button.getAttribute("aria-expanded") !== "true";
+        header.toggleAttribute("data-menu-open", open);
+        button.setAttribute("aria-expanded", String(open));
+        button.setAttribute("aria-label", open ? "Stäng meny" : "Öppna meny");
+      });
+      nav.addEventListener("click", function (event) { if (event.target.closest("a")) closeMenu(); });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && button.getAttribute("aria-expanded") === "true") { closeMenu(); button.focus(); }
+      });
+      window.addEventListener("hashchange", closeMenu);
+      window.matchMedia("(min-width: 1101px)").addEventListener("change", closeMenu);
+    }());
+  </script>
+<main><aside class="demo-banner" aria-label="Demoläge"><p class="eyebrow">DEMO · BARA I DEN HÄR WEBBLÄSAREN</p><h2>Prova hela laganmälan</h2><p>Skapa ett testlag, välj fiktiva spelare eller lägg till egna testspelare. Ingen inloggning krävs. Uppgifterna sparas lokalt mellan besök och skickas aldrig till vår databas, EA eller SportsGamer.</p><p id="demo-storage-note">Använd testuppgifter. Delar du webbläsaren kan andra se det du sparat här.</p><div class="row"><button id="reset-demo" type="button" class="quiet">Nollställ demot</button><a href="./">Lämna demoläget</a></div></aside><section class="hero"><div><p class="eyebrow">SVENSK eHOCKEY · EGNA TURNERINGAR</p><h1>Bygg laget.<br><span>Spela hos oss.</span></h1><p>Anmäl laget, välj spelare ur vårt register och lägg till nya spelare. Trupper och EA-kopplingar samlas här.</p></div><div id="account"></div></section>
+<p id="notice" class="notice" role="status" aria-live="polite">Laddar turneringar…</p><button id="retry" type="button">Läs in igen</button>
+<nav id="tabs" aria-label="Egna turneringar"></nav><section id="workspace" tabindex="-1"></section>
+<footer><strong>DEMO · Inga riktiga laganmälningar skickas.</strong><p>Svensk eHockey · Egna lag och spelar-ID:n · EA för matchunderlag. Alla nya turneringar börjar som utkast med matchhämtning avstängd.</p></footer></main>
+<script src="./demo.js?v=20270101-demo1"></script><script src="./app.js?v=20270101-demo1"></script>
+</body></html>
