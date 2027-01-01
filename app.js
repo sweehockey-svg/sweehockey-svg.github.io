@@ -21314,11 +21314,25 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       player.gp > 0 &&
       (!config.rate || player.matchShare >= 50) &&
       (!config.legacyOnly || player.dim > 0);
+    // Point ties: more goals, then fewer games. Cards and table share this order.
+    const compareSeasonStatRows = (a, b, config) => {
+      const av = config.value(a), bv = config.value(b);
+      if (!Number.isFinite(av)) return Number.isFinite(bv) ? 1 : 0;
+      if (!Number.isFinite(bv)) return -1;
+      const primary = config.ascending ? av - bv : bv - av;
+      if (primary) return primary;
+      if (config === columnConfig.points || config === columnConfig.defenderPoints) {
+        const ag = Number.isFinite(a.goals), bg = Number.isFinite(b.goals);
+        if (ag !== bg) return ag ? -1 : 1;
+        return (ag ? b.goals - a.goals : 0) || a.gp - b.gp || a.name.localeCompare(b.name, "sv");
+      }
+      return b.gp - a.gp || a.name.localeCompare(b.name, "sv");
+    };
     const sortedRows = (players, config) => players
       .filter((player) => eligibleForSort(player, config))
       .map((player) => ({ ...player, statValue: config.value(player) }))
       .filter((player) => Number.isFinite(player.statValue))
-      .sort((a, b) => (config.ascending ? a.statValue - b.statValue : b.statValue - a.statValue) || b.gp - a.gp || a.name.localeCompare(b.name, "sv"));
+      .sort((a, b) => compareSeasonStatRows(a, b, config));
     const setButtonGroup = (buttons, activeButton) => {
       buttons.forEach((button) => {
         const active = button === activeButton;
@@ -21369,12 +21383,7 @@ Free Agent-annonsen ligger kvar, men Discord-kontot måste kopplas och godkänna
       requestAnimationFrame(() => fitSeasonTop3Portraits(top3));
 
       const columns = currentRole.columns.map((key) => ({ key, config: columnConfig[key] }));
-      const tableRows = [...players].sort((a, b) => {
-        const av = config.value(a);
-        const bv = config.value(b);
-        if(a.row.ea_verified||b.row.ea_verified){if(!Number.isFinite(av))return Number.isFinite(bv)?1:0;if(!Number.isFinite(bv))return -1;}
-        return (config.ascending ? av - bv : bv - av) || b.gp - a.gp || a.name.localeCompare(b.name, "sv");
-      });
+      const tableRows = [...players].sort((a, b) => compareSeasonStatRows(a, b, config));
       table.innerHTML = `<div class="season-table-wrap"><table class="season-data-table season-stat-table"><thead><tr><th>#</th><th>Spelare</th><th>Lag</th>${columns.map(({ key, config: item }) => `<th><button type="button" data-season-stat-sort="${escapeHtml(key)}" class="${key === sortKey ? "is-active" : ""}">${escapeHtml(item.short)}</button></th>`).join("")}</tr></thead><tbody>${tableRows.length ? tableRows.map((player, index) => `<tr><td><span class="season-stat-rank">${player.row.ea_verified?(ranking.some(r=>r.row===player.row)?String(ranking.findIndex(r=>r.row===player.row)+1)+(player.eaProvisional?"*":""):"–"):index + 1}</span></td><td class="season-stat-player">${seasonProfileLink({ name: player.name, profileKey: player.row.player_key, eaUrl:player.row.ea_profile_url })}${provisional(player)}</td><td><div class="season-stat-team"><span class="season-stat-team__logo" data-season-stat-logo data-team-name="${escapeHtml(player.team)}" data-logo-url="${escapeHtml(player.teamLogo)}"></span><span class="season-stat-team__name">${escapeHtml(player.team)}</span></div></td>${columns.map(({ config: item }) => `<td>${escapeHtml(formatValue(item.value(player), item))}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${columns.length + 3}">Ingen statistik matchar filtret.</td></tr>`}</tbody></table></div>`;
       table.querySelectorAll("[data-season-stat-sort]").forEach((button) => button.addEventListener("click", () => {
         sortKey = button.dataset.seasonStatSort || currentRole.defaultSort;
