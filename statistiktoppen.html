@@ -9,9 +9,13 @@
 body{margin:0;padding:16px;background:#05080f;color:#fff;font-family:Poppins,sans-serif;text-align:center}
 select,button{font:600 15px Poppins,sans-serif;padding:8px 14px;margin:0 4px 10px;border-radius:8px;border:0;background:#fc0;color:#0a1022;cursor:pointer}
 canvas{display:block;margin:0 auto;width:100%;max-width:800px;height:auto}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0 0 14px}
+nav a{color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:8px 14px;border-radius:8px;background:#121a30}
+nav a[aria-current]{background:#fc0;color:#0a1022}
 </style>
 </head>
 <body>
+<nav><a href="statistiktoppen.html" aria-current="page">Statistiktoppen</a><a href="veckans-lag.html">Veckans lag</a><a href="veckans-prestationer.html">Prestationer</a></nav>
 <select id="division"><option value="elite">Elite</option><option value="pro">Pro</option><option value="lite">Lite</option><option value="core">Core</option><option value="neo">Neo</option></select>
 <select id="stage"><option value="regular">Grundserie</option><option value="playoffs">Slutspel</option></select>
 <button id="save">Ladda ner PNG</button>
