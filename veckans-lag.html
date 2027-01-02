@@ -310,6 +310,9 @@ async function render() {
     draw(lineup, division, period(from, to), ecl, $('title').value.trim() || 'Veckans lag');
     if (seh) x.drawImage(seh, 40, 1765);
     if (sg) x.drawImage(sg, 1200, 1770);
+    const md = s => String(s).replace(/([\\_*~`|>])/g, '\\$1');
+    document.body.dataset.caption = lineup.filter(s => s.player).sort((a, b) => (a.pos === 'MV') - (b.pos === 'MV')).map(({ pos, player: p }) =>
+      `**${pos}** ${md(p.name)} (${md(p.team)}) – ${pos === 'MV' ? p.score.toFixed(2).replace('.', ',') + ' SV%' : `${p.g} mål, ${p.a} assist`}`).join('\n');
     history.replaceState(null, '', '?' + new URLSearchParams({ division, period: $('period').value, from, to, min, title: $('title').value }));
     $('status').textContent = `${games} matcher i perioden · statistik uppdaterad ` +
       new Date(manifest.generatedAt).toLocaleString('sv-SE', { timeZone: 'Europe/Stockholm' });

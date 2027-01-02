@@ -327,6 +327,11 @@ async function render() {
     draw(p, division, period(from, to), ecl, $('title').value.trim() || 'Veckans spelare');
     if (seh) x.drawImage(seh, 40, 1765);
     if (sg) x.drawImage(sg, 1200, 1770);
+    const md = s => String(s).replace(/([\\_*~`|>])/g, '\\$1');
+    document.body.dataset.caption = !p ? '' : `**${md(p.name)}** (${md(p.team)}), ${POS_NAMES[p.pos]}\n` +
+      (p.pos === 'MV' ? `${p.score.toFixed(2).replace('.', ',')} SV% och ${p.wins} vinster på ${p.gp} matcher`
+        : `${p.g + p.a} poäng (${p.g} mål, ${p.a} assist) på ${p.gp} matcher`) +
+      (p.best ? `\nBästa matchen: ${p.best.line}, ${p.best.result} mot ${md(p.best.opponent)}` : '');
     history.replaceState(null, '', '?' + new URLSearchParams({ division, period: $('period').value, from, to, min, title: $('title').value, player: $('player').value }));
     $('status').textContent = `${games} matcher i perioden · statistik uppdaterad ` +
       new Date(manifest.generatedAt).toLocaleString('sv-SE', { timeZone: 'Europe/Stockholm' });

@@ -310,6 +310,9 @@ async function render() {
     draw(players, division, period(from, to), ecl, $('title').value.trim() || 'Veckans prestationer');
     if (seh) x.drawImage(seh, 40, canvas.height - 95);
     if (sg) x.drawImage(sg, 1200, canvas.height - 90);
+    const md = s => String(s).replace(/([\\_*~`|>])/g, '\\$1');
+    document.body.dataset.caption = players.map(e => `**${e.tag}** ${md(e.name)} (${md(e.team)}) – ` +
+      `${e.goalie ? e.value + ' räddningar' : e.detail.replace('MÅL  •  ', 'mål, ').replace('ASS', 'assist')}, ${e.result} mot ${md(e.opponent)}`).join('\n');
     history.replaceState(null, '', '?' + new URLSearchParams({ division, period: $('period').value, from, to, title: $('title').value }));
     $('status').textContent = `${games} matcher i perioden · statistik uppdaterad ` +
       new Date(manifest.generatedAt).toLocaleString('sv-SE', { timeZone: 'Europe/Stockholm' });

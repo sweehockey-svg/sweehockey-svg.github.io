@@ -280,6 +280,9 @@ async function render() {
   const [seh, sg, ecl] = await Promise.all([image(FOOTER.seh), image(FOOTER.sg), image(ECL_LOGOS[division])]);
   if (mine !== run) return;
   draw(columns, division, stage, ecl);
+  const md = s => String(s).replace(/([\\_*~`|>])/g, '\\$1');
+  document.body.dataset.caption = columns.map(c => `**${c.title}**\n` + (c.players.map((p, i) =>
+    `${i + 1}. ${md(p.name)} (${md(p.team)}) – ${c.kind === 'goalie' ? p.value.toFixed(2).replace('.', ',') + ' SV%' : p.value + ' p'}`).join('\n') || '–')).join('\n\n');
   if (seh) x.drawImage(seh, 40, 1765);
   if (sg) x.drawImage(sg, 1200, 1770);
   history.replaceState(null, '', `?division=${division}&stage=${stage}`);
