@@ -10,7 +10,7 @@ TITLES = {"statistiktoppen": "Statistiktoppen", "veckans-lag": "Veckans lag",
           "veckans-prestationer": "Veckans prestationer", "veckans-spelare": "Veckans spelare"}
 # Schemat: timmen (UTC) i cron-raden ger divisionen, veckodagen ger sidan.
 SLOTS = {"7": "elite", "9": "pro", "11": "lite", "13": "core", "15": "neo"}
-DAYS = {0: "veckans-lag", 2: "statistiktoppen", 5: "veckans-prestationer"}  # måndag, onsdag, lördag
+DAYS = {0: "veckans-lag", 1: "veckans-spelare", 2: "statistiktoppen", 5: "veckans-prestationer"}  # måndag, tisdag, onsdag, lördag
 SCHEDULE = os.environ.get("SCHEDULE", "")
 if SCHEDULE:
     DIVISIONS = [SLOTS[SCHEDULE.split()[1]]]
