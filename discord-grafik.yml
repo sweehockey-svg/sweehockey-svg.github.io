@@ -1,0 +1,52 @@
+name: Grafik till Discord
+
+on:
+  schedule:
+    # Måndag: veckans lag. Onsdag: statistiktoppen. Lördag: veckans prestationer.
+    # Tiderna är UTC: lägg på 1 timme för svensk vintertid och 2 för sommartid.
+    - cron: "17 7 * * 1,3,6"   # Elite
+    - cron: "17 9 * * 1,3,6"   # Pro
+    - cron: "17 11 * * 1,3,6"   # Lite
+    - cron: "17 13 * * 1,3,6"   # Core
+    - cron: "17 15 * * 1,3,6"   # Neo
+  workflow_dispatch:
+    inputs:
+      divisions:
+        description: "Divisioner, t.ex. elite,lite"
+        default: "elite"
+      page:
+        description: "Vilken bild"
+        type: choice
+        options: [alla, veckans-lag, statistiktoppen, veckans-prestationer, veckans-spelare]
+        default: alla
+      post:
+        description: "Posta till Discord (annars bara testbilder)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  grafik:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright==1.49.1 requests==2.32.3
+      - run: playwright install --with-deps chromium
+      - run: python scripts/discord_grafik.py
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          DIVISIONS: ${{ inputs.divisions }}
+          PAGE: ${{ inputs.page }}
+          POST: ${{ github.event_name == 'schedule' || inputs.post }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: grafik
+          path: discord-grafik/

@@ -299,6 +299,7 @@ async function render() {
   try {
     const { lineup, games } = weekTeam(await loadDivision(division), from, to, min);
     const players = lineup.map(s => s.player).filter(Boolean);
+    document.body.dataset.missing = 6 - players.length;
     const blank = avatar();
     await Promise.all(players.map(async p => {
       p.faceImg = (p.face !== DEFAULT && await image(p.face)) || blank;
