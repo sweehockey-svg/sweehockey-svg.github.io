@@ -9,14 +9,16 @@
 body{margin:0;padding:16px;background:#05080f;color:#fff;font-family:Poppins,sans-serif;text-align:center}
 select,button{font:600 15px Poppins,sans-serif;padding:8px 14px;margin:0 4px 10px;border-radius:8px;border:0;background:#fc0;color:#0a1022;cursor:pointer}
 input{font:600 15px Poppins,sans-serif;padding:7px;margin:0 4px 10px;border-radius:8px;border:0;width:auto}
-input[type=number]{width:52px}label{font-size:14px}
+input[type=number]{width:52px}input[type=text]{width:190px}label{font-size:14px}
 canvas{display:block;margin:0 auto;width:100%;max-width:800px;height:auto}
 </style>
 </head>
 <body>
 <select id="division"><option value="elite">Elite</option><option value="pro">Pro</option><option value="lite">Lite</option><option value="core">Core</option><option value="neo">Neo</option></select>
+<select id="period"></select>
+<label>Rubrik <input type="text" id="title" value="Veckans lag" maxlength="30"></label>
 <br><label>Från <input type="date" id="from"></label><label>Till <input type="date" id="to"></label>
-<button id="week">Senaste 7 dagarna</button><br><label>Minst antal matcher <input type="number" id="min" value="2" min="1"></label>
+<br><label>Minst antal matcher <input type="number" id="min" value="2" min="1"></label>
 <button id="save">Ladda ner PNG</button>
 <p style="font-size:13px;color:#c9d3ea">Utespelare: mål × 2 + assist + plus/minus × 0,5. Målvakt: räddningsprocent.</p>
 <p id="status">Hämtar statistik…</p>
@@ -187,7 +189,7 @@ function weekTeam(sets, from, to, min) {
     });
   }).sort((a, b) => b.score - a.score || b.gp - a.gp || b.g - a.g || a.name.localeCompare(b.name, 'sv'));
   const used = new Set();
-  const lineup = ['VF', 'C', 'HF', 'B', 'B', 'MV'].map(pos => {
+  const lineup = ['VF', 'C', 'HF', 'B', 'MV', 'B'].map(pos => {
     const pick = ranked.find(r => r.pos === pos && !used.has(r.id));
     if (pick) used.add(pick.id);
     return { pos, player: pick };
@@ -247,13 +249,13 @@ function period(from, to) {
   const f = d => new Date(d + 'T12:00').toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' }).replace('.', '').toUpperCase();
   return `${f(from)} – ${f(to)}`;
 }
-function draw(lineup, division, dates, eclLogo) {
+function draw(lineup, division, dates, eclLogo, title) {
   const grey = '#98a4bf', light = '#c9d3ea', yellow = '#fc0', dark = '#0a1022';
   accent = ACCENTS[division];
   x.textAlign = 'left';
   x.fillStyle = dark; x.fillRect(0, 0, 1600, 1860);
   x.fillStyle = yellow; x.beginPath(); x.moveTo(0, 0); x.lineTo(1181, 0); x.lineTo(1060, 331); x.lineTo(0, 331); x.fill();
-  text('VECKANS LAG', 42, 170, 150, dark, 'Anton');
+  text(title.toUpperCase(), 42, 170, 150, dark, 'Anton', 1020);
   text(`ECL ’27 WINTER  •  ${division.toUpperCase()}  •  ${dates}`, 50, 264, 36, dark, 'Poppins', 990);
   fit(eclLogo, 1220, 15, 340, 300);
 
@@ -300,10 +302,10 @@ async function render() {
     }));
     const [seh, sg, ecl] = await Promise.all([image(FOOTER.seh), image(FOOTER.sg), image(ECL_LOGOS[division])]);
     if (mine !== run) return;
-    draw(lineup, division, period(from, to), ecl);
+    draw(lineup, division, period(from, to), ecl, $('title').value.trim() || 'Veckans lag');
     if (seh) x.drawImage(seh, 40, 1765);
     if (sg) x.drawImage(sg, 1200, 1770);
-    history.replaceState(null, '', `?division=${division}&from=${from}&to=${to}&min=${min}`);
+    history.replaceState(null, '', '?' + new URLSearchParams({ division, period: $('period').value, from, to, min, title: $('title').value }));
     $('status').textContent = `${games} matcher i perioden · statistik uppdaterad ` +
       new Date(manifest.generatedAt).toLocaleString('sv-SE', { timeZone: 'Europe/Stockholm' });
   } catch (error) {
@@ -311,11 +313,38 @@ async function render() {
   }
 }
 
-function lastWeek() {
-  const end = day(manifest.generatedAt), start = new Date(end + 'T12:00Z');
-  start.setUTCDate(start.getUTCDate() - 6);
-  $('from').value = start.toISOString().slice(0, 10);
-  $('to').value = end;
+/* Periodval: datum, rubrik och förslag på minsta antal matcher. Allt går att ändra efteråt. */
+const MONTHS = ['Januari', 'Februari', 'Mars', 'April', 'Maj', 'Juni', 'Juli', 'Augusti', 'September', 'Oktober', 'November', 'December'];
+const SEASON_START = '2026-09-01';
+const iso = date => date.toISOString().slice(0, 10);
+
+function fillPeriods() {
+  const add = (value, label) => $('period').add(new Option(label, value));
+  add('week', 'Veckan (senaste 7 dagarna)');
+  const end = day(manifest.generatedAt);
+  for (let d = new Date(end.slice(0, 7) + '-01T12:00Z'); iso(d) >= SEASON_START; d.setUTCMonth(d.getUTCMonth() - 1))
+    add(iso(d).slice(0, 7), `Månad: ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`);
+  add('autumn', 'Hösten 2026');
+  add('season', 'Hela säsongen');
+  add('custom', 'Egna datum');
+}
+
+function choosePeriod() {
+  const value = $('period').value, end = day(manifest.generatedAt);
+  if (value === 'custom') return;
+  let from = SEASON_START, to = end, title = 'Säsongens lag', min = 6;
+  if (value === 'week') {
+    const start = new Date(end + 'T12:00Z');
+    start.setUTCDate(start.getUTCDate() - 6);
+    from = iso(start); title = 'Veckans lag'; min = 2;
+  } else if (value === 'autumn') {
+    to = '2026-12-31'; title = 'Höstens lag';
+  } else if (value !== 'season') {
+    const [year, month] = value.split('-').map(Number);
+    from = value + '-01'; to = iso(new Date(Date.UTC(year, month, 0, 12)));
+    title = MONTHS[month - 1] + 's lag'; min = 4;
+  }
+  $('from').value = from; $('to').value = to; $('title').value = title; $('min').value = min;
 }
 
 async function load() {
@@ -324,7 +353,11 @@ async function load() {
     if (!response.ok) throw new Error('HTTP ' + response.status);
     manifest = await response.json();
     await Promise.all([document.fonts.load('100px Anton'), document.fonts.load('700 30px Poppins')]);
-    if (!$('from').value || !$('to').value) lastWeek();
+    fillPeriods();
+    if (query.get('period')) $('period').value = query.get('period');
+    if (!$('from').value || !$('to').value) choosePeriod();
+    if (query.get('min')) $('min').value = query.get('min');
+    if (query.get('title')) $('title').value = query.get('title');
     await render();
   } catch (error) {
     $('status').textContent = 'Kunde inte hämta statistiken: ' + error.message;
@@ -333,11 +366,12 @@ async function load() {
 
 const query = new URLSearchParams(location.search);
 $('division').value = 'lite';
-for (const id of ['division', 'from', 'to', 'min']) {
+for (const id of ['division', 'from', 'to', 'min', 'title']) {
   if (query.get(id)) $(id).value = query.get(id);
   $(id).onchange = render;
 }
-$('week').onclick = () => { if (manifest) { lastWeek(); render(); } };
+for (const id of ['from', 'to']) $(id).onchange = () => { $('period').value = 'custom'; render(); };
+$('period').onchange = () => { choosePeriod(); render(); };
 function save() {
   canvas.toBlob(blob => {
     const a = document.createElement('a');
