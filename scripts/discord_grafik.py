@@ -22,6 +22,13 @@ WEBHOOK = os.environ.get("DISCORD_WEBHOOK", "")
 POST = os.environ.get("POST") == "true"
 
 
+def last_full_week():
+    """Måndag–söndag veckan innan."""
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    monday = today - datetime.timedelta(days=today.weekday())
+    return monday - datetime.timedelta(days=7), monday - datetime.timedelta(days=1)
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -40,7 +47,11 @@ def main():
         page = browser.new_page(viewport={"width": 1700, "height": 2000})
         for division in DIVISIONS:
             for name in PAGES:
-                page.goto(f"{base}/{name}.html?division={division}")
+                query = f"division={division}"
+                if name in ("veckans-lag", "veckans-spelare"):
+                    start, end = last_full_week()
+                    query += f"&period=custom&from={start}&to={end}"
+                page.goto(f"{base}/{name}.html?{query}")
                 page.wait_for_function(
                     "!document.getElementById('status').textContent.startsWith('Hämtar')", timeout=120000)
                 status = page.inner_text("#status")
