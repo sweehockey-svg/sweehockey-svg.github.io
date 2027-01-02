@@ -98,16 +98,12 @@ function avatar() {
   const grad = (y0, y1, a, b) => { const g = k.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
   /* tröja */
   path('M40 800 L62 590 Q80 500 190 462 L238 440 L362 440 L410 462 Q520 500 538 590 L560 800Z', grad(440, 800, '#1f3468', '#14234a'));
-  /* hals och ansikte */
-  path('M250 360 H350 V455 Q300 495 250 455Z', '#7f93b8');
-  path('M212 250 Q212 400 300 410 Q388 400 388 250Z', '#93a6c9');
+  /* hals, öron, ansikte och hår */
+  path('M258 350 H342 V455 Q300 492 258 455Z', '#7f93b8');
   path('M232 438 Q300 500 368 438 L384 450 Q300 540 216 450Z', '#101d3e');
-  /* hjälm, visir och hakrem */
-  path('M196 268 Q184 116 300 112 Q416 116 404 268 L384 268 Q372 236 300 236 Q228 236 216 268Z', grad(112, 268, '#3a5a90', '#182c55'));
-  path('M200 188 Q300 150 400 188 L402 204 Q300 168 198 204Z', '#fc0');
-  path('M214 258 Q300 232 386 258 L378 318 Q300 340 222 318Z', 'rgba(205,228,255,.5)');
-  path('M236 268 L288 258 L250 316 L232 312Z', 'rgba(255,255,255,.35)');
-  k.strokeStyle = '#1b2f57'; k.lineWidth = 9; k.stroke(new Path2D('M214 300 Q236 408 300 422 Q364 408 386 300'));
+  path('M214 250 C184 242 188 312 224 318Z M386 250 C416 242 412 312 376 318Z', '#8699be');
+  path('M212 245 C210 160 245 132 300 132 C355 132 390 160 388 245 C388 325 356 414 300 416 C244 414 212 325 212 245Z', grad(132, 416, '#a3b5d6', '#8a9dc2'));
+  path('M210 268 C188 180 214 130 262 122 C285 94 352 98 372 134 C406 150 406 212 390 268 C384 232 378 208 364 194 C322 212 268 204 246 180 C228 200 214 226 210 268Z', grad(100, 268, '#34507f', '#1b2d55'));
   k.font = 'italic 400 54px Anton, sans-serif'; k.fillStyle = '#fff'; k.fillText('S', 348, 590);
   k.fillStyle = '#fc0'; k.fillText('e', 372, 590); k.fillStyle = '#fff'; k.fillText('H', 398, 590);
   return c;
