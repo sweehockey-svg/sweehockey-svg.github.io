@@ -1,5 +1,5 @@
 """Skapar grafikbilderna från sidorna i repot och postar dem till Discord."""
-import datetime, functools, http.server, json, os, pathlib, threading
+import datetime, functools, http.server, json, os, pathlib, re, threading, time
 import requests
 from playwright.sync_api import sync_playwright
 
@@ -29,6 +29,28 @@ def last_full_week():
     return monday - datetime.timedelta(days=7), monday - datetime.timedelta(days=1)
 
 
+def load_ids():
+    """Hemligheten DISCORD_IDS: {"spelarnamn": "discord-id", ...}"""
+    try:
+        ids = json.loads(os.environ.get("DISCORD_IDS") or "{}")
+        return {name: str(uid) for name, uid in ids.items() if re.fullmatch(r"\d{15,21}", str(uid))}
+    except (ValueError, AttributeError):
+        print("DISCORD_IDS går inte att läsa: kontrollera citattecken och kommatecken. Ingen taggas.")
+        return {}
+
+
+def tag(content, ids):
+    """Lägger till en tagg efter spelarens namn, första gången namnet nämns."""
+    used = []
+    for name, uid in ids.items():
+        shown = re.sub(r"([\\_*~`|>])", r"\\\1", name)  # samma skydd som i sidornas texter
+        pattern = r"(?<![\w\\-])" + re.escape(shown) + r"(?![\w\\-])"
+        content, hits = re.subn(pattern, lambda m: f"{m.group(0)} <@{uid}>", content, count=1, flags=re.IGNORECASE)
+        if hits:
+            used.append(uid)
+    return content, used
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -41,7 +63,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
     OUT.mkdir(exist_ok=True)
-    made = {}
+    made = []
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1700, "height": 2000})
@@ -72,23 +94,32 @@ def main():
                 page.add_style_tag(content="body{padding:0}canvas{max-width:none;width:1600px}")
                 path = OUT / f"{name}_{division}.png"
                 page.locator("#c").screenshot(path=str(path))
-                made.setdefault(division, []).append(path)
+                caption = page.evaluate("document.body.dataset.caption || ''")
+                heading = f"## {TITLES[name]} – ECL ’27 Winter {division.capitalize()}"
+                made.append((path, f"{heading}\n{caption}"[:2000]))
                 print("Skapade", path.name)
         browser.close()
     server.shutdown()
 
+    ids = load_ids()
     if not POST:
+        for path, content in made:
+            content = tag(content, ids)[0][:2000]
+            print(f"--- {path.name}\n{content}")
         print("Testkörning: inget postades till Discord.")
         return
-    for division, paths in made.items():
-        files = {f"files[{i}]": (x.name, x.read_bytes(), "image/png") for i, x in enumerate(paths)}
-        names = ", ".join(TITLES[x.stem.rsplit("_", 1)[0]] for x in paths)
-        payload = {"content": f"**{names} – ECL ’27 Winter {division.capitalize()}**", "allowed_mentions": {"parse": []}}
+    # Ett inlägg per bild, så att texten hamnar vid rätt bild.
+    for path, content in made:
+        files = {"files[0]": (path.name, path.read_bytes(), "image/png")}
+        content, users = tag(content, ids)
+        # Bara de uppräknade spelarna får en notis, aldrig @everyone eller roller.
+        payload = {"content": content[:2000], "allowed_mentions": {"parse": [], "users": users[:100]}}
         response = requests.post(WEBHOOK, data={"payload_json": json.dumps(payload)}, files=files, timeout=60)
         if not response.ok:
             # Skriv aldrig ut adressen: den är hemlig.
             raise SystemExit(f"Discord svarade {response.status_code}")
-        print("Postade", division)
+        print("Postade", path.name)
+        time.sleep(2)
 
 
 if __name__ == "__main__":
