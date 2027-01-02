@@ -50,14 +50,89 @@ function portrait(id) {
   return (window.SEH_PLAYER_IMAGE_FILES || []).includes(id + '.png') ? `web-images/players/${id}.png.webp` : DEFAULT;
 }
 
-/* Först repots teamlogos/, sedan loggan från EA-underlaget */
-async function teamLogo(p) {
+/* Loggor: repots teamlogos/ först, sedan EA-underlaget och samma reservadresser som app.js */
+const LOGO_OVERRIDES = {
+  'havoc hc': 'https://sportsgamer.gg/storage/team-logos/535/7080/18F0447E-4BE1-4731-A141-62F3EDA58FD3_20261116-211713.png',
+  'penta': 'https://sportsgamer.gg/storage/team-logos/535/7108/dcac61dc-49ef-47fa-b3de-3d46c7b5ac49.png',
+  'ssk academy esport': 'https://sportsgamer.gg/storage/team-logos/535/7069/SSK%20Academy_20261116-213313.png'
+};
+const tainting = new Set();
+const logoCache = new Map();
+function teamLogo(p) {
+  if (!logoCache.has(p.team)) logoCache.set(p.team, findLogo(p));
+  return logoCache.get(p.team);
+}
+async function findLogo(p) {
   const file = decodeURIComponent((p.logo || '').split('/').pop()).replace(/(_\d{8}-\d{6})+(?=\.\w+$)/, '').replace(/\.\w+$/, '');
   for (const name of [p.team, file]) {
     const img = name && await image(`teamlogos/${encodeURIComponent(name)}.png`);
     if (img) return img;
   }
-  return image(p.logo);
+  const remote = [p.logo, LOGO_OVERRIDES[p.team.toLowerCase()]].filter(u => /^https?:/.test(u || ''));
+  for (const url of remote) {
+    /* direkt, annars via bildproxyn weserv.nl som tillåter att loggan ritas och sparas */
+    const img = await image(url) || await image('https://images.weserv.nl/?w=500&output=png&url=' + encodeURIComponent(url));
+    if (img) return img;
+  }
+  /* sista utväg: visa loggan ändå (den utelämnas då i den nedladdade PNG:en) */
+  for (const url of remote) {
+    const img = await new Promise(done => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = url; });
+    if (img) { tainting.add(img); return img; }
+  }
+  return null;
+}
+
+/* Avatar för spelare utan porträtt */
+function avatar() {
+  const c = document.createElement('canvas');
+  c.width = 600; c.height = 800;
+  const k = c.getContext('2d');
+  k.translate(60, 160); k.scale(.8, .8);
+  const path = (d, fill) => { k.fillStyle = fill; k.fill(new Path2D(d)); };
+  const grad = (y0, y1, a, b) => { const g = k.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+  /* tröja */
+  path('M40 800 L62 590 Q80 500 190 462 L238 440 L362 440 L410 462 Q520 500 538 590 L560 800Z', grad(440, 800, '#24406e', '#101f3f'));
+  path('M92 512 Q125 486 176 468 L150 800 L118 800Z', '#fc0');
+  path('M508 512 Q475 486 424 468 L450 800 L482 800Z', '#fc0');
+  /* hals och ansikte */
+  path('M250 360 H350 V455 Q300 495 250 455Z', '#7f93b8');
+  path('M212 250 Q212 400 300 410 Q388 400 388 250Z', '#93a6c9');
+  path('M232 438 Q300 500 368 438 L384 450 Q300 540 216 450Z', '#fc0');
+  /* hjälm, visir och hakrem */
+  path('M196 268 Q184 116 300 112 Q416 116 404 268 L384 268 Q372 236 300 236 Q228 236 216 268Z', grad(112, 268, '#3a5a90', '#182c55'));
+  path('M200 188 Q300 150 400 188 L402 204 Q300 168 198 204Z', '#fc0');
+  path('M214 258 Q300 232 386 258 L378 318 Q300 340 222 318Z', 'rgba(205,228,255,.5)');
+  path('M236 268 L288 258 L250 316 L232 312Z', 'rgba(255,255,255,.35)');
+  k.strokeStyle = '#1b2f57'; k.lineWidth = 9; k.stroke(new Path2D('M214 300 Q236 408 300 422 Q364 408 386 300'));
+  k.font = 'italic 400 54px Anton, sans-serif'; k.fillStyle = '#fff'; k.fillText('S', 348, 590);
+  k.fillStyle = '#fc0'; k.fillText('e', 372, 590); k.fillStyle = '#fff'; k.fillText('H', 398, 590);
+  return c;
+}
+
+/* Bakgrund bakom spelarna */
+function backdrop(l, t, w, h, logo, big) {
+  const g = x.createLinearGradient(l, t, l + w, t + h);
+  g.addColorStop(0, '#163a73'); g.addColorStop(.55, '#0f2752'); g.addColorStop(1, '#070f25');
+  x.fillStyle = g; x.fillRect(l, t, w, h);
+  x.save(); x.beginPath(); x.rect(l, t, w, h); x.clip();
+  const light = x.createRadialGradient(l + w / 2, t + h * .3, 0, l + w / 2, t + h * .3, w * .75);
+  light.addColorStop(0, 'rgba(110,175,255,.55)'); light.addColorStop(1, 'rgba(110,175,255,0)');
+  x.fillStyle = light; x.fillRect(l, t, w, h);
+  const band = (a, width, fill) => {
+    x.fillStyle = fill; x.beginPath();
+    x.moveTo(l + w * a, t); x.lineTo(l + w * (a + width), t);
+    x.lineTo(l + w * (a + width) - h * .36, t + h); x.lineTo(l + w * a - h * .36, t + h); x.fill();
+  };
+  band(.72, .2, 'rgba(255,255,255,.05)');
+  band(.96, .055, 'rgba(255,204,0,.8)');
+  band(1.05, .02, 'rgba(255,204,0,.45)');
+  if (logo) {
+    x.globalAlpha = .28;
+    const size = w * (big ? 1.08 : 1.15);
+    fit(logo, l + (w - size) / 2, t + (big ? 15 : 0), size, size);
+    x.globalAlpha = 1;
+  }
+  x.restore();
 }
 
 /* Samma regler som statistiksidan i app.js */
@@ -97,10 +172,6 @@ function text(t, left, base, size, color = '#fff', font = 'Poppins', max) {
 }
 function box(l, t, w, h, fill, r = 20) {
   x.fillStyle = fill; x.beginPath(); x.roundRect(l, t, w, h, r); x.fill();
-}
-function blue(l, t, w, h) {
-  const g = x.createLinearGradient(0, t, 0, t + h);
-  g.addColorStop(0, '#1b4a86'); g.addColorStop(1, '#0a1c40'); return g;
 }
 function fit(img, l, t, w, h, cover) {
   if (!img) return;
@@ -159,8 +230,7 @@ function draw(columns, division, stage, eclLogo) {
     const p = col.players[0];
     if (!p) { text('Ingen uppfyller kraven ännu', left, 520, 26, grey); return; }
     x.save(); x.beginPath(); x.roundRect(left, 475, 491, 831, 20); x.clip();
-    x.fillStyle = blue(left, 475, 491, 831); x.fillRect(left, 475, 491, 831);
-    x.globalAlpha = .18; fit(p.logoImg, left + 45, 545, 400, 400); x.globalAlpha = 1;
+    backdrop(left, 475, 491, 570, p.logoImg, true);
     face(p.faceImg, left, 475, 491, 570, 1.6, 30);
     box(left, 1045, 491, 261, '#0b0d12');
     x.restore();
@@ -177,7 +247,7 @@ function draw(columns, division, stage, eclLogo) {
       const top = 1325 + 215 * j;
       x.save(); x.beginPath(); x.roundRect(left, top, 491, 200, 20); x.clip();
       x.fillStyle = '#0b0d12'; x.fillRect(left, top, 491, 200);
-      x.fillStyle = blue(left, top, 150, 200); x.fillRect(left, top, 150, 200);
+      backdrop(left, top, 150, 200, p.logoImg, false);
       face(p.faceImg, left, top, 150, 200, 1.6, 16);
       x.restore();
       text(`${j + 2}. ${p.name}`, left + 168, top + 46, 28, '#fff', 'Poppins', 255);
@@ -196,8 +266,9 @@ async function render() {
   const mine = ++run, division = $('division').value, stage = $('stage').value;
   const columns = [['POÄNG', 'skater'], ['BACKAR', 'defender'], ['MÅLVAKTER', 'goalie']]
     .map(([title, kind]) => ({ title, kind, players: top3(data, division, stage, kind) }));
+  const blank = avatar();
   await Promise.all(columns.flatMap(c => c.players).map(async p => {
-    p.faceImg = await image(p.face) || await image(DEFAULT);
+    p.faceImg = (p.face !== DEFAULT && await image(p.face)) || blank;
     p.logoImg = await teamLogo(p);
   }));
   const [seh, sg, ecl] = await Promise.all([image(FOOTER.seh), image(FOOTER.sg), image(ECL_LOGOS[division])]);
@@ -226,13 +297,27 @@ for (const id of ['division', 'stage']) {
   else if (id === 'division') $(id).value = 'lite';
   $(id).onchange = render;
 }
-$('save').onclick = () => canvas.toBlob(blob => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `statistiktoppen_${$('division').value}.png`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
+function save() {
+  canvas.toBlob(blob => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `statistiktoppen_${$('division').value}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+}
+$('save').onclick = async () => {
+  try { x.getImageData(0, 0, 1, 1); save(); }
+  catch (e) {
+    /* någon logga gick inte att hämta på ett sparbart sätt: rita utan den, spara och rita tillbaka */
+    canvas.width = canvas.width;
+    const keys = [...logoCache.keys()], kept = new Map(logoCache);
+    for (const key of keys) if (tainting.has(await kept.get(key))) logoCache.set(key, Promise.resolve(null));
+    await render(); save();
+    keys.forEach(key => logoCache.set(key, kept.get(key)));
+    await render();
+  }
+};
 load();
 })();
 </script>
