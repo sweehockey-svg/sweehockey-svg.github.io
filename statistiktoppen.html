@@ -109,6 +109,29 @@ function fit(img, l, t, w, h, cover) {
   x.drawImage(img, l + (w - dw) / 2, cover ? t : t + (h - dh) / 2, dw, dh);
   x.restore();
 }
+/* Hittar huvudets överkant och mitt i det frilagda porträttet, så att alla zoomas lika */
+function head(img) {
+  const c = document.createElement('canvas');
+  const w = c.width = 100, h = c.height = Math.round(100 * img.height / img.width);
+  const k = c.getContext('2d');
+  k.drawImage(img, 0, 0, w, h);
+  const a = k.getImageData(0, 0, w, h).data;
+  let top = -1, sum = 0, count = 0;
+  for (let py = 0; py < h && (top < 0 || py < top + h * .15); py++)
+    for (let px = 0; px < w; px++)
+      if (a[(py * w + px) * 4 + 3] > 128) { if (top < 0) top = py; sum += px; count++; }
+  return top < 0 ? { x: .5, y: 0 } : { x: sum / count / w, y: top / h };
+}
+function face(img, l, t, w, h, zoom, margin) {
+  if (!img) return;
+  const s = Math.max(w / img.width, h / img.height) * zoom;
+  const dw = img.width * s, dh = img.height * s, m = head(img);
+  const dx = Math.min(l, Math.max(l + w - dw, l + w / 2 - m.x * dw));
+  const dy = Math.min(t, Math.max(t + h - dh, t + margin - m.y * dh));
+  x.save(); x.beginPath(); x.rect(l, t, w, h); x.clip();
+  x.drawImage(img, dx, dy, dw, dh);
+  x.restore();
+}
 function badge(img, team, l, t, size) {
   if (img) fit(img, l, t, size, size);
   else text(team.slice(0, 2).toUpperCase(), l + 6, t + size * .68, size * .45, '#98a4bf');
@@ -141,7 +164,7 @@ function draw(columns, division, stage) {
     x.save(); x.beginPath(); x.roundRect(left, 475, 491, 831, 20); x.clip();
     x.fillStyle = blue(left, 475, 491, 831); x.fillRect(left, 475, 491, 831);
     x.globalAlpha = .18; fit(p.logoImg, left + 45, 545, 400, 400); x.globalAlpha = 1;
-    fit(p.faceImg, left, 485, 491, 570, true);
+    face(p.faceImg, left, 475, 491, 570, 1.6, 30);
     box(left, 1045, 491, 261, '#0b0d12');
     x.restore();
     box(left + 20, 1020, 91, 71, yellow, 12);
@@ -158,7 +181,7 @@ function draw(columns, division, stage) {
       x.save(); x.beginPath(); x.roundRect(left, top, 491, 200, 20); x.clip();
       x.fillStyle = '#0b0d12'; x.fillRect(left, top, 491, 200);
       x.fillStyle = blue(left, top, 150, 200); x.fillRect(left, top, 150, 200);
-      fit(p.faceImg, left, top, 150, 200, true);
+      face(p.faceImg, left, top, 150, 200, 1.6, 16);
       x.restore();
       text(`${j + 2}. ${p.name}`, left + 168, top + 46, 28, '#fff', 'Poppins', 255);
       text(p.team, left + 168, top + 76, 18, grey, 'Poppins', 255);
